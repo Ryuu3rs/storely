@@ -184,6 +184,8 @@ pub struct Dialog {
     pub ok: String,
     /// "" = nothing to decide, only OK
     pub cancel: String,
+    /// both buttons do something, so add a Cancel that does neither
+    pub way_out: bool,
     /// loses something: Enter means Cancel
     pub danger: bool,
 }

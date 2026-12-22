@@ -22,7 +22,7 @@ export struct Block {
     tiles: [Tile],
 }
 export struct MenuItem { text: string, act: string, checked: bool, danger: bool, line: bool }
-export struct DialogData { text: string, options: [string], check: string, ok: string, cancel: string, danger: bool }
+export struct DialogData { text: string, options: [string], check: string, ok: string, cancel: string, way-out: bool, danger: bool }
 
 export global Theme {
     in property <bool> dark: true;
@@ -1006,6 +1006,12 @@ component DialogOverlay inherits Rectangle {
                         least: 96px;
                         data: { text: d.cancel };
                         clicked => { root.answered(false, false, 0, false); }
+                    }
+                    if d.way-out: Push {
+                        overlay: true;
+                        least: 96px;
+                        data: { text: "Cancel" };
+                        clicked => { root.answered(false, true, 0, false); }
                     }
                 }
             }

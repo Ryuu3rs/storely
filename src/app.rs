@@ -723,6 +723,7 @@ impl Main {
             text: format!("These are open: {}.\n\nClose them when their update is ready?", open[..open.len().min(8)].join(", ")),
             ok: "Close them and update".into(),
             cancel: "Update the rest".into(),
+            way_out: true,
             ..Default::default()
         };
         self.ask(d, move |m, a| {
@@ -1421,6 +1422,7 @@ impl Main {
                 .into(),
             ok: "Keep going".into(),
             cancel: "Quit now".into(),
+            way_out: true,
             ..Default::default()
         };
         self.ask(d, |m, a| {
@@ -2008,11 +2010,27 @@ pub mod tests {
     }
 
     #[test]
+    fn update_all_can_be_cancelled_when_apps_are_open() {
+        let mut open = app("A", "1.0.0.0", "2.0.0.0");
+        let here = std::env::current_exe().unwrap().parent().unwrap().to_string_lossy().into_owned();
+        open.installed.as_mut().unwrap().location = here;
+        let (mut m, _rx, _) = main_with(vec![open, app("B", "1.0.0.0", "2.0.0.0")]);
+        m.act("update-all", (0.0, 0.0));
+        assert!(m.dialog().is_some_and(|d| d.text.starts_with("These are open: A title") && d.way_out));
+        m.answer(Answer { dismissed: true, ..Default::default() });
+        assert!(m.dialog().is_none() && m.queue.pending() == 0, "Cancel updates nothing");
+        m.act("update-all", (0.0, 0.0));
+        answer(&mut m, false);
+        assert_eq!(m.queue.pending(), 1, "the rest = only the one that is not open");
+    }
+
+    #[test]
     fn closing_while_working_asks() {
         let (mut m, _rx, seen) = main_with(vec![]);
         let cancel = Arc::new(AtomicBool::new(false));
         m.jobs.insert("x".into(), Job { msg: String::new(), done: 0, total: 0, cancel });
         m.close_window();
+        assert!(m.dialog().is_some_and(|d| d.way_out));
         m.answer(Answer { dismissed: true, ..Default::default() });
         assert!(!seen.lock().unwrap().quit && !seen.lock().unwrap().hidden);
         m.close_window();

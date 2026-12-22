@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.2] - not released yet
+
+### Added
+
+- A Cancel button on two questions that only Esc could get out of: "These are open" after Update all, and "Downloads or installs are still running" when you close Storely.
+
 ## [2.0.1] - 2026-12-22
 
 ### Changed

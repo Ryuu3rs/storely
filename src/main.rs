@@ -483,6 +483,7 @@ fn dialog(d: &view::Dialog) -> ui::DialogData {
         check: d.check.as_str().into(),
         ok: d.ok.as_str().into(),
         cancel: d.cancel.as_str().into(),
+        way_out: d.way_out,
         danger: d.danger,
     }
 }
