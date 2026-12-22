@@ -1,30 +1,60 @@
 name: CI
 
+# Tests and builds both installers natively. Push a release/x.y.z branch to prove a release builds before tagging it:
+# release tags can't be moved or deleted.
+
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
 
 permissions:
   contents: read
 
+env:
+  RUST: "1.88.0"
+
 jobs:
-  test:
-    runs-on: windows-latest
+  build:
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-latest
+          - arch: arm64
+            os: windows-11-arm
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
-      - name: Install (hash-pinned)
-        run: python -m pip install --require-hashes -r requirements.lock
-      - name: Lint
-        run: python -m ruff check --select F,E9,B --output-format github .
-      - name: Tests
-        run: python -m pytest -q
-      - name: Known vulnerabilities (everything pinned, build tools included)
+      - name: Rust (pinned)
+        shell: pwsh
         run: |
-          python -m pip_audit -r requirements.lock --no-deps --disable-pip --progress-spinner off
-          python -m pip_audit -r requirements-arm64.lock --no-deps --disable-pip --progress-spinner off
+          rustup toolchain install $env:RUST --profile minimal --component clippy --no-self-update
+          rustup default $env:RUST
+      - name: Inno Setup (pinned)
+        run: choco install innosetup --version 6.7.1 -y --no-progress
+      - name: Lint
+        run: cargo clippy --locked --lib --bins -- -D warnings
+      - name: Tests, build, smoke test, installer
+        shell: pwsh
+        run: ./build.ps1 -Arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-installer-${{ matrix.arch }}
+          path: dist/Storely-Setup-*-${{ matrix.arch }}.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  audit:
+    name: known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit

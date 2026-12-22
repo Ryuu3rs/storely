@@ -1,17 +1,16 @@
+/target
+/dist
+/bench
 .venv/
-build/
-dist/
 __pycache__/
 *.pyc
 *.log
-.pytest_cache/
-.ruff_cache/
-installer/*.bmp
 
 # local-only notes, never committed
 CLAUDE.md
+RELEASING.md
 HANDOFF*
 PLAN*
 RELEASE_NOTES_v*.md
-SECURITY_AUDIT_*.md
+*AUDIT*.md
 launch-posts.md

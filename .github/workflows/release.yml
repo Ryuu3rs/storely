@@ -1,8 +1,8 @@
 name: Release
 
-# Push a tag like v1.3.0. Both installers are built natively (PyInstaller can't cross-build), get a build-provenance
+# Push a tag like v2.0.0. Both installers are built and tested natively, get a build-provenance
 # attestation, and are attached to a DRAFT release. Updates are signed with Storely's own Ed25519 key, which stays on
-# the maintainer's PC: `python tools/sign_release.py --publish v1.3.0` there checks each installer's attestation
+# the maintainer's PC: `python tools/sign_release.py --publish v2.0.0` there checks each installer's attestation
 # (it must have been built by this workflow from this repo), signs, and publishes.
 
 on:
@@ -31,14 +31,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14"
+      - name: Rust (pinned)
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --no-self-update
+          rustup default 1.88.0
       - name: Inno Setup (pinned)
         run: choco install innosetup --version 6.7.1 -y --no-progress
       - name: Build
         shell: pwsh
-        run: ./build.ps1 -Python (Get-Command python).Source
+        run: ./build.ps1 -Arch ${{ matrix.arch }}
       - name: Version matches tag
         shell: pwsh
         env:

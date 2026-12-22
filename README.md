@@ -110,9 +110,12 @@ you install a desktop app, and to GitHub to check for a new Storely. Everything 
 
 - Command line: `storely-cli list | updates | update <app> | queue | health | selftest | export | import`, add
   `--json` for scripting.
-- Building and releasing: [CONTRIBUTING.md](CONTRIBUTING.md) (Python 3.12+, PySide6, Inno Setup).
+- Building and releasing: [CONTRIBUTING.md](CONTRIBUTING.md) (Rust, [Slint](https://slint.dev), Inno Setup). Storely
+  1.x was written in Python: see the [v1.3.1 tag](https://github.com/Ryuu3rs/storely/tree/v1.3.1).
 - Thanks to [StoreLib](https://github.com/StoreDev/StoreLib), [rg-adguard](https://store.rg-adguard.net/) and
   [winget](https://github.com/microsoft/winget-cli) - Storely builds on what they figured out.
+
+<a href="https://slint.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/made-with-slint-dark.svg"><img src="docs/made-with-slint-light.svg" alt="Made with Slint" height="48"></picture></a>
 
 ---
 

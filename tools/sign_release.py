@@ -1,7 +1,7 @@
 """Signs a release: writes SHA256SUMS (hash + two spaces + name for every Storely-Setup-*.exe in <dir>) and
 SHA256SUMS.sig (base64 Ed25519 signature of SHA256SUMS). Upload both next to the installers.
 Key: STORELY_SIGNING_KEY (PEM, for CI) if set, else %USERPROFILE%\\.storely-release\\ed25519_private.pem.
-Run: .venv\\Scripts\\python.exe tools\\sign_release.py dist"""
+Run: python tools\\sign_release.py dist   (needs: pip install pynacl)"""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def sign(folder: Path) -> None:
     key = load_private_key()
     pub = public_b64(key)
     if pub != app_public_key():
-        sys.exit("the signing key doesn't match PUBLIC_KEY in storemgr/updater.py - installed copies would reject it")
+        sys.exit("the signing key doesn't match PUBLIC_KEY in src/updater.rs - installed copies would reject it")
     sums = "".join(f"{sha256(p)}  {p.name}\n" for p in files).encode()
     sig = key.sign(sums).signature
     try:

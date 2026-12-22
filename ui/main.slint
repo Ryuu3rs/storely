@@ -1,0 +1,1236 @@
+import { AboutSlint, ListView, ScrollView, Palette } from "std-widgets.slint";
+
+export enum BlockKind { text, muted, copy, title, heading, hero, chips, shelf, grid, row, toggle, app, shots, field, made-with }
+export enum Tone { normal, good, bad, warn, accent }
+
+export struct Btn { text: string, icon: string, act: string, accent: bool, flat: bool, disabled: bool, tip: string }
+export struct Pic { image: image, ready: bool, letter: string, colour: color }
+export struct Tile { act: string, title: string, sub: string, rating: string, badge: string, tone: Tone, pic: Pic }
+export struct Block {
+    kind: BlockKind,
+    text: string,
+    sub: string,
+    status: string,
+    tone: Tone,
+    tip: string,
+    pic: Pic,
+    // below 0 = none, above 1 = busy
+    progress: float,
+    checked: bool,
+    act: string,
+    buttons: [Btn],
+    tiles: [Tile],
+}
+export struct MenuItem { text: string, act: string, checked: bool, danger: bool, line: bool }
+export struct DialogData { text: string, options: [string], check: string, ok: string, cancel: string, danger: bool }
+
+export global Theme {
+    in property <bool> dark: true;
+    in property <string> icons: "Segoe Fluent Icons";
+    out property <color> bg: dark ? #202020 : #f3f3f3;
+    out property <color> surface: dark ? #272727 : #f9f9f9;
+    out property <color> card: dark ? #2d2d2d : #ffffff;
+    out property <color> card-hover: dark ? #353535 : #f6f6f6;
+    out property <color> card-border: dark ? #333333 : #e5e5e5;
+    out property <color> border: dark ? #3a3a3a : #e0e0e0;
+    out property <color> text: dark ? #ffffff : #1a1a1a;
+    out property <color> text2: dark ? #a8a8a8 : #5d5d5d;
+    out property <color> accent: dark ? #60cdff : #005fb8;
+    out property <color> accent-text: dark ? #000000 : #ffffff;
+    out property <color> accent-hover: dark ? #5ab9e6 : #196ebf;
+    out property <color> accent-off: dark ? #3b5866 : #bcd3ea;
+    out property <color> accent-off-text: dark ? #1e2a30 : #f3f7fb;
+    out property <color> good: dark ? #6ccb5f : #0f7b0f;
+    out property <color> warn: dark ? #fce100 : #9d5d00;
+    out property <color> bad: dark ? #ff99a4 : #c42b1c;
+    out property <color> good-bg: dark ? #25402a : #dff6dd;
+    out property <color> bad-bg: dark ? #4a2b2e : #fde7e9;
+    out property <color> input: dark ? #2b2b2b : #ffffff;
+    out property <color> input-line: dark ? #8a8a8a : #868686;
+    out property <color> btn: dark ? #373737 : #fbfbfb;
+    out property <color> btn-border: dark ? #434343 : #d6d6d6;
+    out property <color> btn-hover: dark ? #3d3d3d : #f3f3f3;
+    out property <color> btn-pressed: dark ? #2f2f2f : #ececec;
+    out property <color> btn-off: dark ? #2e2e2e : #f5f5f5;
+    out property <color> btn-off-text: dark ? #6f6f6f : #a0a0a0;
+    out property <color> flat-hover: dark ? #3a3a3a : #ebebeb;
+    out property <color> progress-bg: dark ? #4a4a4a : #d6d6d6;
+    out property <color> menu: dark ? #2c2c2c : #f9f9f9;
+    out property <color> menu-border: dark ? #454545 : #d6d6d6;
+    out property <color> chip: dark ? #3a3a3a : #e6e6e6;
+    out property <color> hero: dark ? #1f3d52 : #d6e8f5;
+    out property <color> hero-border: dark ? #2c5570 : #b9d6ea;
+    out property <color> warn-card: dark ? #3b2427 : #fde7e9;
+    out property <color> warn-card-border: dark ? #6b3a40 : #f1b9be;
+    pure public function tone(t: Tone) -> color {
+        t == Tone.good ? good : t == Tone.bad ? bad : t == Tone.warn ? warn : t == Tone.accent ? accent : text2
+    }
+}
+
+export global Ui {
+    // what to do, and where a menu it opens should appear
+    callback act(string, length, length);
+    // a menu or question is open: nothing behind it can be reached
+    in property <bool> modal;
+    in-out property <string> tip;
+    in-out property <length> tip-x;
+    in-out property <length> tip-y;
+    // where the control that just got the keyboard is, so the page can scroll to it
+    in-out property <length> focus-y;
+    in-out property <length> focus-h;
+}
+
+component Glyph inherits Text {
+    font-family: Theme.icons;
+    font-size: 15px;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+    accessible-role: none;
+}
+
+component Push inherits Rectangle {
+    in property <Btn> data;
+    in property <bool> overlay;
+    in property <length> least: 0px;
+    in property <bool> off;
+    callback clicked;
+    property <bool> dead: data.disabled || off;
+    property <bool> on: !dead && (overlay || !Ui.modal);
+    property <bool> bare: data.text == "";
+    property <bool> list: data.icon == "\u{e70d}";
+    property <color> ink: data.accent ? (dead ? Theme.accent-off-text : Theme.accent-text)
+        : dead ? Theme.btn-off-text : (data.flat && !bare) ? Theme.accent : Theme.text;
+
+    public function press() {
+        if (root.on) {
+            Ui.tip = "";
+            root.clicked();
+            if (data.act != "") {
+                Ui.act(data.act, root.absolute-position.x, root.absolute-position.y + root.height + 4px);
+            }
+        }
+    }
+
+    height: 32px;
+    min-width: max(least, bare ? 34px : 0px);
+    horizontal-stretch: 0;
+    border-radius: 5px;
+    border-width: fs.has-focus ? 2px : data.flat || data.accent ? 0px : 1px;
+    border-color: fs.has-focus ? (data.accent ? Theme.text : Theme.accent) : Theme.btn-border;
+    background: data.accent ? (dead ? Theme.accent-off : ta.has-hover ? Theme.accent-hover : Theme.accent)
+        : data.flat ? (ta.has-hover && on ? Theme.flat-hover : transparent)
+        : dead ? Theme.btn-off : ta.pressed ? Theme.btn-pressed : ta.has-hover ? Theme.btn-hover : Theme.btn;
+    accessible-role: button;
+    accessible-label: bare ? data.tip : data.text;
+    accessible-description: bare ? "" : data.tip;
+    accessible-enabled: on;
+    accessible-action-default => { root.press(); }
+    forward-focus: fs;
+
+    fs := FocusScope {
+        enabled: root.on;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.repeat) {
+                root.press();
+                return accept;
+            }
+            return reject;
+        }
+        changed has-focus => {
+            if (self.has-focus && !root.overlay) {
+                Ui.focus-h = root.height;
+                Ui.focus-y = root.absolute-position.y;
+            }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.on ? pointer : default;
+        clicked => { root.press(); }
+        changed has-hover => {
+            if (self.has-hover && data.tip != "") {
+                Ui.tip-x = root.absolute-position.x;
+                Ui.tip-y = root.absolute-position.y + root.height + 8px;
+                Ui.tip = data.tip;
+            } else if (Ui.tip == data.tip) {
+                Ui.tip = "";
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: bare ? 8px : 14px;
+        padding-right: self.padding-left;
+        spacing: 8px;
+        alignment: center;
+        if data.icon != "" && !list: Glyph { text: data.icon; color: ink; }
+        if !bare: Text {
+            text: data.text;
+            color: ink;
+            font-weight: data.accent ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if list: Glyph { text: data.icon; color: Theme.text2; font-size: 10px; }
+    }
+}
+
+component PicView inherits Rectangle {
+    in property <Pic> pic;
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    if pic.ready: Image {
+        source: pic.image;
+        width: 100%;
+        height: 100%;
+        accessible-role: none;
+    }
+    if !pic.ready: Rectangle {
+        background: pic.colour;
+        border-radius: max(6px, root.size / 8);
+        Text {
+            text: pic.letter;
+            color: white;
+            font-size: root.size * 0.5;
+            font-weight: 700;
+            accessible-role: none;
+        }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <float> value;
+    height: 4px;
+    border-radius: 2px;
+    background: Theme.progress-bg;
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
+    accessible-value: value;
+    if value <= 1: Rectangle {
+        x: 0;
+        width: parent.width * value;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+    if value > 1: Rectangle {
+        width: parent.width * 0.3;
+        x: -self.width + (parent.width + self.width) * (mod(animation-tick(), 1800ms) / 1800ms);
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+}
+
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <Tone> tone;
+    border-radius: 10px;
+    height: 21px;
+    background: tone == Tone.accent ? Theme.accent : tone == Tone.good ? Theme.good-bg : tone == Tone.bad ? Theme.bad-bg : Theme.chip;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        Text {
+            text: root.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            color: tone == Tone.accent ? Theme.accent-text : tone == Tone.good ? Theme.good : tone == Tone.bad ? Theme.bad : Theme.text;
+        }
+    }
+}
+
+component Muted inherits Text {
+    color: Theme.text2;
+    overflow: elide;
+}
+
+// A card that can be clicked or opened with the keyboard.
+component Card inherits Rectangle {
+    in property <string> act;
+    in property <bool> tab-stop: true;
+    out property <bool> hover: ta.has-hover && act != "";
+    border-radius: 8px;
+    border-width: fs.has-focus ? 2px : 1px;
+    border-color: fs.has-focus ? Theme.accent : Theme.card-border;
+    background: hover ? Theme.card-hover : Theme.card;
+    fs := FocusScope {
+        enabled: root.tab-stop && root.act != "" && !Ui.modal;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.repeat) {
+                Ui.act(root.act, 0px, 0px);
+                return accept;
+            }
+            return reject;
+        }
+        changed has-focus => {
+            if (self.has-focus) {
+                Ui.focus-h = root.height;
+                Ui.focus-y = root.absolute-position.y;
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.act != "";
+        mouse-cursor: pointer;
+        clicked => { Ui.act(root.act, 0px, 0px); }
+    }
+    @children
+}
+
+component TileCard inherits Card {
+    in property <Tile> data;
+    width: 168px;
+    height: 228px;
+    act: data.act;
+    accessible-role: button;
+    accessible-label: data.badge == "" ? data.title : data.title + ", " + data.badge;
+    accessible-action-default => { Ui.act(data.act, 0px, 0px); }
+    VerticalLayout {
+        padding: 14px;
+        padding-bottom: 12px;
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: center;
+            PicView { pic: data.pic; size: 84px; }
+        }
+        Text {
+            text: data.title;
+            color: Theme.text;
+            font-weight: 600;
+            wrap: word-wrap;
+            overflow: elide;
+            max-height: 38px;
+        }
+        Muted { text: data.sub; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            height: 21px;
+            spacing: 5px;
+            if data.rating != "": Glyph { text: "\u{e735}"; font-size: 11px; color: Theme.text2; }
+            Muted { text: data.rating; vertical-alignment: center; horizontal-stretch: 1; }
+            if data.badge != "": Pill { text: data.badge; tone: data.tone; }
+        }
+    }
+}
+
+component Buttons inherits HorizontalLayout {
+    in property <[Btn]> data;
+    in property <length> least: 0px;
+    spacing: 8px;
+    alignment: end;
+    for b in data: VerticalLayout {
+        alignment: center;
+        Push { data: b; least: b.text != "" ? root.least : 0px; }
+    }
+}
+
+component TitleBlock inherits HorizontalLayout {
+    in property <Block> b;
+    spacing: 12px;
+    Text {
+        text: b.text;
+        color: Theme.text;
+        font-size: 27px;
+        font-weight: 600;
+        overflow: elide;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    if b.status != "": Muted { text: b.status; vertical-alignment: center; }
+    Buttons { data: b.buttons; }
+}
+
+component HeadingBlock inherits HorizontalLayout {
+    in property <Block> b;
+    padding-top: 12px;
+    spacing: 12px;
+    min-height: 44px;
+    Text {
+        text: b.text;
+        color: Theme.text;
+        font-size: 19px;
+        font-weight: 600;
+        overflow: elide;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    Buttons { data: b.buttons; }
+}
+
+component TextBlock inherits HorizontalLayout {
+    in property <Block> b;
+    in property <color> ink: Theme.text;
+    spacing: 16px;
+    Text {
+        text: b.text;
+        color: ink;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+    }
+    if b.buttons.length > 0: Buttons { data: b.buttons; }
+}
+
+component CopyBlock inherits VerticalLayout {
+    in property <Block> b;
+    TextInput {
+        text: b.text;
+        color: Theme.text2;
+        font-size: 13px;
+        read-only: true;
+        single-line: false;
+        wrap: word-wrap;
+        enabled: !Ui.modal;
+        accessible-role: text;
+        accessible-label: b.text;
+    }
+}
+
+component HeroBlock inherits Rectangle {
+    in property <Block> b;
+    min-height: 150px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: b.tone == Tone.bad ? Theme.warn-card-border : Theme.hero-border;
+    background: b.tone == Tone.bad ? Theme.warn-card : Theme.hero;
+    VerticalLayout {
+        padding: 30px;
+        padding-top: 22px;
+        padding-bottom: 22px;
+        spacing: 8px;
+        alignment: center;
+        Text { text: b.text; color: Theme.text; font-size: 27px; font-weight: 600; wrap: word-wrap; }
+        Text { text: b.sub; color: Theme.text; wrap: word-wrap; }
+        if b.buttons.length > 0: HorizontalLayout {
+            padding-top: 6px;
+            spacing: 8px;
+            alignment: start;
+            for x in b.buttons: Push { data: x; }
+        }
+    }
+}
+
+component Strip inherits VerticalLayout {
+    in property <Block> b;
+    in property <length> tile-width: 168px;
+    in property <length> tile-height: 228px;
+    in property <bool> shots;
+    property <length> step: tile-width + 12px;
+    property <length> full: b.tiles.length * step - 12px;
+    spacing: 8px;
+    function slide(by: length) {
+        fl.viewport-x = clamp(fl.viewport-x + by, min(0px, fl.width - full), 0px);
+    }
+    HorizontalLayout {
+        padding-top: 10px;
+        spacing: 4px;
+        Text {
+            text: b.text;
+            color: Theme.text;
+            font-size: 19px;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        for x in b.buttons: Push { data: x; }
+        if full > fl.width: Push {
+            data: { icon: "\u{e76b}", tip: "Scroll left", flat: true };
+            off: fl.viewport-x >= 0px;
+            clicked => { root.slide(floor(fl.width / root.step) * root.step); }
+        }
+        if full > fl.width: Push {
+            data: { icon: "\u{e76c}", tip: "Scroll right", flat: true };
+            off: fl.viewport-x <= fl.width - full;
+            clicked => { root.slide(-floor(fl.width / root.step) * root.step); }
+        }
+    }
+    if b.sub != "": Muted { text: b.sub; height: root.tile-height; vertical-alignment: top; wrap: word-wrap; }
+    fl := Flickable {
+        height: b.sub != "" ? 0px : root.tile-height;
+        interactive: false;
+        viewport-width: max(self.width, root.full);
+        viewport-height: self.height;
+        for t[i] in b.tiles: Rectangle {
+            x: i * root.step;
+            y: 0;
+            width: root.tile-width;
+            height: root.tile-height;
+            if !root.shots: TileCard { data: t; }
+            if root.shots && t.pic.ready: Image {
+                source: t.pic.image;
+                width: 100%;
+                height: 100%;
+                image-fit: contain;
+                accessible-role: image;
+                accessible-label: "Screenshot " + (i + 1);
+            }
+        }
+    }
+}
+
+component GridBlock inherits Rectangle {
+    in property <Block> b;
+    property <int> columns: max(1, floor((self.width + 12px) / 180px));
+    height: b.tiles.length == 0 ? 30px : ceil(b.tiles.length / columns) * 240px - 12px;
+    if b.sub != "": Muted { x: 0; y: 0; width: parent.width; text: b.sub; wrap: word-wrap; }
+    for t[i] in b.tiles: TileCard {
+        x: mod(i, root.columns) * 180px;
+        y: floor(i / root.columns) * 240px;
+        data: t;
+    }
+}
+
+component ChipsBlock inherits HorizontalLayout {
+    in property <Block> b;
+    property <bool> more: chips.preferred-width > root.width;
+    spacing: 4px;
+    function slide(by: length) {
+        fl.viewport-x = clamp(fl.viewport-x + by, min(0px, fl.width - chips.preferred-width), 0px);
+    }
+    fl := Flickable {
+        horizontal-stretch: 1;
+        height: 32px;
+        interactive: false;
+        viewport-width: max(self.width, chips.preferred-width);
+        viewport-height: self.height;
+        chips := HorizontalLayout {
+            x: 0;
+            width: self.preferred-width;
+            spacing: 6px;
+            for t in b.tiles: Push { data: { text: t.title, act: t.act }; }
+        }
+    }
+    if more: Push {
+        data: { icon: "\u{e76b}", tip: "Scroll left", flat: true };
+        off: fl.viewport-x >= 0px;
+        clicked => { root.slide(fl.width * 0.7); }
+    }
+    if more: Push {
+        data: { icon: "\u{e76c}", tip: "Scroll right", flat: true };
+        off: fl.viewport-x <= fl.width - chips.preferred-width;
+        clicked => { root.slide(-fl.width * 0.7); }
+    }
+}
+
+component RowBlock inherits Card {
+    in property <Block> b;
+    act: b.act;
+    accessible-role: list-item;
+    accessible-label: b.text + ", " + b.sub;
+    accessible-action-default => { if (b.act != "") { Ui.act(b.act, 0px, 0px); } }
+    // the row's own buttons do the same with the keyboard
+    tab-stop: false;
+    min-height: 64px;
+    HorizontalLayout {
+        padding: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            PicView { pic: b.pic; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: b.text; color: Theme.text; font-weight: 600; overflow: elide; }
+            Muted { text: b.sub; }
+            if b.progress >= 0: Bar { value: b.progress; }
+        }
+        if b.status != "": Text {
+            text: b.status;
+            color: Theme.tone(b.tone);
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+            max-width: 380px;
+            horizontal-stretch: 0;
+            TouchArea {
+                enabled: b.tip != "";
+                changed has-hover => {
+                    if (self.has-hover) {
+                        Ui.tip-x = parent.absolute-position.x;
+                        Ui.tip-y = parent.absolute-position.y + 44px;
+                        Ui.tip = b.tip;
+                    } else if (Ui.tip == b.tip) {
+                        Ui.tip = "";
+                    }
+                }
+                clicked => { if (b.act != "") { Ui.act(b.act, 0px, 0px); } }
+            }
+        }
+        Buttons { data: b.buttons; least: 104px; }
+    }
+}
+
+component ToggleBlock inherits HorizontalLayout {
+    in property <Block> b;
+    spacing: 16px;
+    function flip() {
+        if (!Ui.modal) {
+            Ui.act(b.act, 0px, 0px);
+        }
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        accessible-role: checkbox;
+        accessible-checkable: true;
+        accessible-checked: b.checked;
+        accessible-label: b.text;
+        accessible-description: b.sub;
+        accessible-action-default => { root.flip(); }
+        fs := FocusScope {
+            enabled: !Ui.modal;
+            focus-on-click: false;
+            key-pressed(e) => {
+                if (e.text == " " && !e.repeat) {
+                    root.flip();
+                    return accept;
+                }
+                return reject;
+            }
+            changed has-focus => {
+                if (self.has-focus) {
+                    Ui.focus-h = root.height;
+                    Ui.focus-y = self.absolute-position.y;
+                }
+            }
+        }
+        ta := TouchArea { mouse-cursor: pointer; clicked => { root.flip(); } }
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    border-radius: 4px;
+                    border-width: fs.has-focus ? 2px : 1px;
+                    border-color: fs.has-focus ? Theme.text : b.checked || ta.has-hover ? Theme.accent : Theme.input-line;
+                    background: b.checked ? Theme.accent : Theme.input;
+                    if b.checked: Glyph { text: "\u{e73e}"; color: Theme.accent-text; font-size: 12px; }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text { text: b.text; color: Theme.text; wrap: word-wrap; }
+                if b.sub != "": Text { text: b.sub; color: Theme.text2; wrap: word-wrap; }
+            }
+        }
+    }
+    if b.buttons.length > 0: Buttons { data: b.buttons; }
+}
+
+component AppBlock inherits HorizontalLayout {
+    in property <Block> b;
+    spacing: 24px;
+    VerticalLayout {
+        alignment: start;
+        PicView { pic: b.pic; size: 96px; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        alignment: start;
+        Text { text: b.text; color: Theme.text; font-size: 27px; font-weight: 600; wrap: word-wrap; }
+        Text { text: b.sub; color: Theme.text2; wrap: word-wrap; }
+        HorizontalLayout {
+            padding-top: 6px;
+            spacing: 8px;
+            alignment: start;
+            for x in b.buttons: Push { data: x; }
+        }
+        if b.status != "": Text { text: b.status; color: Theme.tone(b.tone); wrap: word-wrap; }
+        if b.progress >= 0: Bar { value: b.progress; }
+    }
+}
+
+component Entry inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    in property <string> icon;
+    callback accepted(string);
+    callback edited(string);
+    public function take-focus() {
+        input.focus();
+        input.select-all();
+    }
+    height: 34px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent : Theme.border;
+    background: Theme.input;
+    TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 11px;
+        spacing: 8px;
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            Text {
+                x: 0;
+                visible: input.text == "" && input.preedit-text == "";
+                text: root.placeholder;
+                color: Theme.text2;
+                accessible-role: none;
+            }
+            input := TextInput {
+                x: 0;
+                width: max(parent.width, self.preferred-width);
+                enabled: !Ui.modal;
+                color: Theme.text;
+                font-size: 13px;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-label: root.placeholder;
+                accepted => { root.accepted(self.text); }
+                edited => { root.edited(self.text); }
+            }
+        }
+        if icon != "": Glyph { text: icon; color: Theme.text2; }
+    }
+}
+
+component BlockView inherits VerticalLayout {
+    in property <Block> b;
+    padding-left: 36px;
+    padding-right: 36px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    if b.kind == BlockKind.text: TextBlock { b: b; }
+    if b.kind == BlockKind.muted: TextBlock { b: b; ink: Theme.text2; }
+    if b.kind == BlockKind.copy: CopyBlock { b: b; }
+    if b.kind == BlockKind.title: TitleBlock { b: b; }
+    if b.kind == BlockKind.heading: HeadingBlock { b: b; }
+    if b.kind == BlockKind.hero: HeroBlock { b: b; }
+    if b.kind == BlockKind.chips: ChipsBlock { b: b; }
+    if b.kind == BlockKind.shelf: Strip { b: b; }
+    if b.kind == BlockKind.shots: Strip { b: b; shots: true; tile-width: 360px; tile-height: 210px; }
+    if b.kind == BlockKind.grid: GridBlock { b: b; }
+    if b.kind == BlockKind.row: RowBlock { b: b; }
+    if b.kind == BlockKind.toggle: ToggleBlock { b: b; }
+    if b.kind == BlockKind.app: AppBlock { b: b; }
+    if b.kind == BlockKind.made-with: HorizontalLayout {
+        alignment: start;
+        AboutSlint { width: 280px; height: 110px; }
+    }
+    if b.kind == BlockKind.field: HorizontalLayout {
+        alignment: start;
+        Entry {
+            width: 360px;
+            text: b.text;
+            placeholder: b.sub;
+            icon: "\u{e721}";
+            edited(t) => { Ui.act(b.act + " " + t, 0px, 0px); }
+        }
+    }
+}
+
+component Nav inherits Rectangle {
+    in property <string> key;
+    in property <string> text;
+    in property <string> icon;
+    in property <string> hint;
+    in property <string> page;
+    in property <int> badge;
+    property <bool> current: page == key;
+    function go() {
+        if (!Ui.modal) {
+            Ui.act("page " + key, 0px, 0px);
+        }
+    }
+    width: 72px;
+    height: 58px;
+    border-radius: 6px;
+    border-width: fs.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+    background: current || ta.has-hover ? Theme.card : transparent;
+    accessible-role: tab;
+    accessible-label: badge > 0 ? text + ", " + badge : text;
+    accessible-item-selected: current;
+    accessible-action-default => { root.go(); }
+    fs := FocusScope {
+        enabled: !Ui.modal;
+        focus-on-click: false;
+        key-pressed(e) => {
+            if ((e.text == " " || e.text == Key.Return) && !e.repeat) {
+                root.go();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.go(); }
+        changed has-hover => {
+            if (self.has-hover) {
+                Ui.tip-x = root.absolute-position.x + root.width + 8px;
+                Ui.tip-y = root.absolute-position.y + 14px;
+                Ui.tip = root.hint;
+            } else if (Ui.tip == root.hint) {
+                Ui.tip = "";
+            }
+        }
+    }
+    if current: Rectangle { x: 0; width: 3px; height: 18px; border-radius: 1.5px; background: Theme.accent; }
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        Glyph { text: root.icon; font-size: 20px; color: current ? Theme.accent : Theme.text; }
+        Text { text: root.text; font-size: 11px; color: current ? Theme.text : Theme.text2; horizontal-alignment: center; }
+    }
+    if badge > 0: Rectangle {
+        x: parent.width - self.width - 8px;
+        y: 5px;
+        width: max(17px, n.preferred-width + 9px);
+        height: 17px;
+        border-radius: 8.5px;
+        background: Theme.accent;
+        n := Text { text: badge > 99 ? "99+" : badge; font-size: 11px; font-weight: 600; color: Theme.accent-text; }
+    }
+}
+
+component MenuOverlay inherits Rectangle {
+    in property <[MenuItem]> items;
+    in property <length> at-x;
+    in property <length> at-y;
+    property <int> now: -1;
+    function step(from: int, by: int) {
+        if (from < 0 || from >= items.length) {
+            return;
+        }
+        root.now = items[from].line ? from + by : from;
+        if (panel.height < col.preferred-height) {
+            sv.viewport-y = clamp(-(root.now * 32px) + panel.height / 2, panel.height - col.preferred-height - 2px, 0px);
+        }
+    }
+    init => { fs.focus(); }
+    TouchArea {
+        clicked => { Ui.act("", 0px, 0px); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                Ui.act("", 0px, 0px);
+            }
+        }
+        scroll-event(e) => { accept }
+    }
+    fs := FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if (e.text == Key.Escape || e.text == Key.Tab) {
+                Ui.act("", 0px, 0px);
+            } else if (e.text == Key.DownArrow) {
+                root.step(root.now + 1, 1);
+            } else if (e.text == Key.UpArrow) {
+                root.step(root.now < 0 ? items.length - 1 : root.now - 1, -1);
+            } else if ((e.text == Key.Return || e.text == " ") && !e.repeat && root.now >= 0) {
+                Ui.act(items[root.now].act, 0px, 0px);
+            }
+            return accept;
+        }
+    }
+    panel := Rectangle {
+        width: clamp(col.preferred-width, 200px, 520px);
+        height: min(col.preferred-height, root.height - 24px);
+        x: clamp(root.at-x, 8px, root.width - self.width - 8px);
+        y: root.at-y + self.height <= root.height - 8px ? root.at-y : max(12px, root.height - self.height - 12px);
+        background: Theme.menu;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.menu-border;
+        sv := ScrollView {
+            viewport-width: self.width;
+            viewport-height: col.preferred-height;
+            col := VerticalLayout {
+                padding: 5px;
+                alignment: start;
+                for m[i] in items: Rectangle {
+                    height: m.line ? 9px : 32px;
+                    // rows behind an `if` don't count towards the menu's width, so measure the text here
+                    preferred-width: words.preferred-width + 50px;
+                    border-radius: 4px;
+                    words := Text { visible: false; text: m.text; accessible-role: none; }
+                    background: !m.line && (ta.has-hover || root.now == i) ? Theme.flat-hover : transparent;
+                    if m.line: Rectangle { height: 1px; background: Theme.menu-border; }
+                    ta := TouchArea {
+                        enabled: !m.line;
+                        clicked => { Ui.act(m.act, 0px, 0px); }
+                    }
+                    if !m.line: HorizontalLayout {
+                        accessible-role: button;
+                        accessible-label: m.checked ? m.text + ", on" : m.text;
+                        accessible-action-default => { Ui.act(m.act, 0px, 0px); }
+                        padding-left: 8px;
+                        padding-right: 20px;
+                        spacing: 8px;
+                        Glyph { width: 14px; font-size: 12px; text: m.checked ? "\u{e73e}" : ""; color: Theme.accent; }
+                        Text { text: m.text; color: m.danger ? Theme.bad : Theme.text; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component DialogOverlay inherits Rectangle {
+    in property <DialogData> d;
+    callback answered(bool, bool, int, bool);
+    property <int> pick: 0;
+    property <bool> ticked;
+    background: #00000090;
+    TouchArea { scroll-event(e) => { accept } }
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if (e.text == Key.Escape && !e.repeat) {
+                root.answered(false, true, 0, false);
+            } else if (e.text == Key.DownArrow && root.pick < d.options.length - 1) {
+                root.pick += 1;
+            } else if (e.text == Key.UpArrow && root.pick > 0) {
+                root.pick -= 1;
+            }
+            return accept;
+        }
+        Rectangle {
+            width: min(560px, root.width - 60px);
+            height: min(root.height - 40px, col.preferred-height);
+            background: Theme.surface;
+            border-radius: 9px;
+            border-width: 1px;
+            border-color: Theme.menu-border;
+            accessible-role: groupbox;
+            accessible-label: d.text;
+            col := VerticalLayout {
+                padding: 24px;
+                spacing: 16px;
+                ScrollView {
+                    height: min(words.preferred-height, root.height - (d.options.length > 0 ? 420px : 200px));
+                    viewport-width: self.width - 12px;
+                    viewport-height: words.preferred-height;
+                    words := Text {
+                        x: 0;
+                        width: parent.width - 12px;
+                        text: d.text;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+                if d.options.length > 0: ScrollView {
+                    height: min(d.options.length * 32px, 260px);
+                    viewport-width: self.width - 12px;
+                    viewport-height: d.options.length * 32px;
+                    for o[i] in d.options: Rectangle {
+                        y: i * 32px;
+                        height: 32px;
+                        border-radius: 4px;
+                        background: root.pick == i || ot.has-hover ? Theme.flat-hover : transparent;
+                        accessible-role: radio-button;
+                        accessible-checkable: true;
+                        accessible-checked: root.pick == i;
+                        accessible-label: o;
+                        accessible-action-default => { root.pick = i; }
+                        ot := TouchArea { clicked => { root.pick = i; } }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 16px;
+                                    height: 16px;
+                                    border-radius: 8px;
+                                    border-width: root.pick == i ? 5px : 1px;
+                                    border-color: root.pick == i ? Theme.accent : Theme.input-line;
+                                }
+                            }
+                            Text { text: o; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        }
+                    }
+                }
+                if d.check != "": Rectangle {
+                    height: 26px;
+                    accessible-role: checkbox;
+                    accessible-checkable: true;
+                    accessible-checked: root.ticked;
+                    accessible-label: d.check;
+                    accessible-action-default => { root.ticked = !root.ticked; }
+                    tick := FocusScope {
+                        focus-on-click: false;
+                        key-pressed(e) => {
+                            if (e.text == " " && !e.repeat) {
+                                root.ticked = !root.ticked;
+                                return accept;
+                            }
+                            return reject;
+                        }
+                    }
+                    TouchArea { mouse-cursor: pointer; clicked => { root.ticked = !root.ticked; } }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 4px;
+                                border-width: tick.has-focus ? 2px : 1px;
+                                border-color: tick.has-focus ? Theme.text : Theme.input-line;
+                                background: root.ticked ? Theme.accent : Theme.input;
+                                if root.ticked: Glyph { text: "\u{e73e}"; color: Theme.accent-text; font-size: 12px; }
+                            }
+                        }
+                        Text { text: d.check; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Push {
+                        init => { if (!d.danger) { self.focus(); } }
+                        overlay: true;
+                        least: 96px;
+                        data: { text: d.ok, accent: !d.danger };
+                        clicked => { root.answered(true, false, root.pick, root.ticked); }
+                    }
+                    if d.cancel != "": Push {
+                        init => { if (d.danger) { self.focus(); } }
+                        overlay: true;
+                        least: 96px;
+                        data: { text: d.cancel };
+                        clicked => { root.answered(false, false, 0, false); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    in property <[Block]> blocks;
+    in property <string> page: "home";
+    in property <bool> can-go-back;
+    in property <string> status;
+    in property <string> chip;
+    in property <bool> chip-good: true;
+    in property <int> updates;
+    in property <int> downloads;
+    in property <[MenuItem]> menu;
+    in property <length> menu-x;
+    in property <length> menu-y;
+    // none or one; a new one each time, so nothing is left over from the last question
+    in property <[DialogData]> dialogs;
+    in property <image> logo;
+    in-out property <string> search-text <=> search.text;
+    callback answered(bool, bool, int, bool);
+    public function to-top() { list.viewport-y = 0; }
+
+    property <bool> open: menu.length > 0 || dialogs.length > 0;
+    changed open => {
+        if (!self.open) {
+            keys.focus();
+        }
+    }
+    property <length> focus-y: Ui.focus-y;
+    changed focus-y => {
+        if (Ui.focus-y < list.absolute-position.y + 8px) {
+            root.scroll(list.absolute-position.y + 40px - Ui.focus-y);
+        } else if (Ui.focus-y + Ui.focus-h > list.absolute-position.y + list.height - 8px) {
+            root.scroll(list.absolute-position.y + list.height - 40px - Ui.focus-y - Ui.focus-h);
+        }
+    }
+    function scroll(by: length) {
+        list.viewport-y = clamp(list.viewport-y + by, min(0px, list.visible-height - list.viewport-height), 0px);
+    }
+
+    title: "Storely";
+    icon: logo;
+    preferred-width: 1360px;
+    preferred-height: 900px;
+    min-width: 900px;
+    min-height: 560px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    init => { keys.focus(); }
+
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        capture-key-pressed(e) => {
+            Ui.tip = "";
+            if (root.open) {
+                return reject;
+            }
+            if (e.text == Key.F5) {
+                Ui.act("rescan", 0px, 0px);
+                return accept;
+            }
+            if (e.modifiers.alt && e.text == Key.LeftArrow) {
+                Ui.act("back", 0px, 0px);
+                return accept;
+            }
+            if (e.modifiers.control && !e.modifiers.alt) {
+                if (e.text == "f" || e.text == "F") {
+                    search.take-focus();
+                    return accept;
+                }
+                if (e.text == "1") { Ui.act("page home", 0px, 0px); return accept; }
+                if (e.text == "2") { Ui.act("page updates", 0px, 0px); return accept; }
+                if (e.text == "3") { Ui.act("page library", 0px, 0px); return accept; }
+                if (e.text == "4") { Ui.act("page downloads", 0px, 0px); return accept; }
+                if (e.text == "5") { Ui.act("page wishlist", 0px, 0px); return accept; }
+                if (e.text == "6") { Ui.act("page health", 0px, 0px); return accept; }
+                if (e.text == "7") { Ui.act("page settings", 0px, 0px); return accept; }
+            }
+            return reject;
+        }
+        key-pressed(e) => {
+            if (e.text == Key.DownArrow) { root.scroll(-60px); return accept; }
+            if (e.text == Key.UpArrow) { root.scroll(60px); return accept; }
+            if (e.text == Key.PageDown) { root.scroll(-(list.visible-height - 60px)); return accept; }
+            if (e.text == Key.PageUp) { root.scroll(list.visible-height - 60px); return accept; }
+            if (e.text == Key.Home) { root.scroll(list.viewport-height); return accept; }
+            if (e.text == Key.End) { root.scroll(-list.viewport-height); return accept; }
+            return reject;
+        }
+
+        HorizontalLayout {
+            VerticalLayout {
+                padding: 6px;
+                padding-top: 58px;
+                padding-bottom: 10px;
+                spacing: 4px;
+                accessible-role: tab-list;
+                Nav { page: root.page; key: "home"; text: "Home"; icon: "\u{e80f}"; hint: "Home (Ctrl+1)"; }
+                Nav { page: root.page; key: "updates"; text: "Updates"; icon: "\u{e895}"; hint: "Updates (Ctrl+2)"; badge: root.updates; }
+                Nav { page: root.page; key: "library"; text: "Library"; icon: "\u{e8f1}"; hint: "Library (Ctrl+3)"; }
+                Nav { page: root.page; key: "downloads"; text: "Downloads"; icon: "\u{e118}"; hint: "Downloads (Ctrl+4)"; badge: root.downloads; }
+                Nav { page: root.page; key: "wishlist"; text: "Wishlist"; icon: "\u{e734}"; hint: "Wishlist (Ctrl+5)"; }
+                Nav { page: root.page; key: "health"; text: "Health"; icon: "\u{e9d9}"; hint: "Health (Ctrl+6)"; }
+                Rectangle { vertical-stretch: 1; }
+                Nav { page: root.page; key: "settings"; text: "Settings"; icon: "\u{e713}"; hint: "Settings (Ctrl+7)"; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 12px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        spacing: 8px;
+                        alignment: start;
+                        if root.can-go-back: Push { data: { icon: "\u{e72b}", tip: "Back (Alt+Left)", flat: true, act: "back" }; }
+                        Text { text: "Storely"; color: Theme.text2; vertical-alignment: center; }
+                    }
+                    search := Entry {
+                        min-width: 300px;
+                        preferred-width: 540px;
+                        max-width: 540px;
+                        placeholder: "Search apps, games and your library";
+                        icon: "\u{e721}";
+                        accepted(t) => { Ui.act("search " + t, 0px, 0px); }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        preferred-width: 0px;
+                        alignment: end;
+                        if root.chip != "": VerticalLayout {
+                            alignment: center;
+                            Pill {
+                                text: root.chip;
+                                tone: root.chip-good ? Tone.good : Tone.bad;
+                                accessible-role: button;
+                                accessible-label: root.chip;
+                                accessible-action-default => { Ui.act("page health", 0px, 0px); }
+                                TouchArea { mouse-cursor: pointer; clicked => { Ui.act("page health", 0px, 0px); } }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.surface;
+                    border-top-left-radius: 8px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: 1px;
+                        list := ListView {
+                            mouse-drag-pan-enabled: false;
+                            changed viewport-y => { Ui.tip = ""; }
+                            for b in root.blocks: BlockView { b: b; }
+                        }
+                        if root.status != "": Rectangle {
+                            height: 28px;
+                            Rectangle { y: 0; height: 1px; background: Theme.border; }
+                            Text {
+                                x: 16px;
+                                width: parent.width - 32px;
+                                text: root.status;
+                                color: Theme.text2;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.menu.length > 0: MenuOverlay {
+        width: 100%;
+        height: 100%;
+        items: root.menu;
+        at-x: root.menu-x;
+        at-y: root.menu-y;
+    }
+    for d in root.dialogs: DialogOverlay {
+        width: 100%;
+        height: 100%;
+        d: d;
+        answered(ok, gone, i, tick) => { root.answered(ok, gone, i, tick); }
+    }
+
+    property <string> tip: Ui.tip;
+    property <bool> tip-shown;
+    changed tip => { root.tip-shown = false; }
+    Timer {
+        interval: 600ms;
+        running: Ui.tip != "" && !root.tip-shown;
+        triggered => { root.tip-shown = true; }
+    }
+    if root.tip-shown && Ui.tip != "" && !root.open: Rectangle {
+        width: min(words.preferred-width + 20px, 420px);
+        height: words.preferred-height + 12px;
+        x: clamp(Ui.tip-x, 8px, root.width - self.width - 8px);
+        y: Ui.tip-y + self.height <= root.height - 4px ? Ui.tip-y : max(4px, Ui.tip-y - self.height - 48px);
+        background: Theme.menu;
+        border-radius: 5px;
+        border-width: 1px;
+        border-color: Theme.menu-border;
+        words := Text {
+            x: 10px;
+            y: 6px;
+            width: min(self.preferred-width, 400px);
+            text: Ui.tip;
+            color: Theme.text;
+            font-size: 12px;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+
+    public function apply-theme() {
+        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+}

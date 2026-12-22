@@ -1,7 +1,7 @@
 """Makes the Ed25519 key that signs Storely releases (see sign_release.py). The private key stays outside the repo,
-in %USERPROFILE%\\.storely-release\\ed25519_private.pem; paste the printed public key into storemgr/updater.py PUBLIC_KEY.
-Run: .venv\\Scripts\\python.exe tools\\release_key.py              new key (refuses to replace an existing one)
-     .venv\\Scripts\\python.exe tools\\release_key.py --show       public key of the existing key file
+in %USERPROFILE%\\.storely-release\\ed25519_private.pem; paste the printed public key into src/updater.rs PUBLIC_KEY.
+Run: python tools\\release_key.py              new key (refuses to replace an existing one)
+     python tools\\release_key.py --show       public key of the existing key file
      python tools/release_key.py --from-env                       CI: public key of the PEM in STORELY_SIGNING_KEY,
                                                                   fails if it isn't the one built into the app"""
 
@@ -18,7 +18,7 @@ from nacl.signing import SigningKey
 
 KEY_FILE = Path(os.environ.get("USERPROFILE", str(Path.home()))) / ".storely-release" / "ed25519_private.pem"
 ENV_VAR = "STORELY_SIGNING_KEY"
-UPDATER = Path(__file__).resolve().parent.parent / "storemgr" / "updater.py"
+UPDATER = Path(__file__).resolve().parent.parent / "src" / "updater.rs"
 # PKCS#8 wrapping of an Ed25519 private key is a fixed 16-byte header followed by the 32-byte seed
 PKCS8_PREFIX = bytes.fromhex("302e020100300506032b657004220420")
 
@@ -54,8 +54,8 @@ def load_private_key() -> SigningKey:
 
 
 def app_public_key() -> str:
-    """PUBLIC_KEY as written in storemgr/updater.py (read from source so the app package isn't imported)."""
-    m = re.search(r'^PUBLIC_KEY\s*=\s*"([^"]*)"', UPDATER.read_text(encoding="utf-8"), re.MULTILINE)
+    """PUBLIC_KEY as written in src/updater.rs."""
+    m = re.search(r'^const PUBLIC_KEY: &str = "([^"]*)"', UPDATER.read_text(encoding="utf-8"), re.MULTILINE)
     return m.group(1) if m else ""
 
 
@@ -70,7 +70,7 @@ def create() -> None:
         sys.exit(f"{KEY_FILE} already exists - not replacing it (every installed copy trusts that key). "
                  "Use --show to print its public key.")
     print(f"private key written to {KEY_FILE} - back it up somewhere safe and never commit it")
-    print(f"public key (paste into storemgr/updater.py PUBLIC_KEY):\n{public_b64(key)}")
+    print(f"public key (paste into src/updater.rs PUBLIC_KEY):\n{public_b64(key)}")
 
 
 def main() -> None:
@@ -85,7 +85,7 @@ def main() -> None:
         pub = public_b64(load_private_key())
         print(pub)
         if pub != app_public_key():
-            sys.exit(f"the key in {ENV_VAR} does not match PUBLIC_KEY in storemgr/updater.py - "
+            sys.exit(f"the key in {ENV_VAR} does not match PUBLIC_KEY in src/updater.rs - "
                      "installed copies would reject updates signed with it")
     elif a.show:
         if not KEY_FILE.is_file():

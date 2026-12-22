@@ -1,4 +1,4 @@
-; Storely installer (Inno Setup 6). build.ps1 runs this after PyInstaller has produced dist\Storely:
+; Storely installer (Inno Setup 6). build.ps1 runs this after putting the two programs in dist\Storely:
 ;   ISCC /DArch=x64 installer\Storely.iss      (or /DArch=arm64 on an ARM64 build)
 ; Installs to Program Files (admin-only), which is what makes Storely's admin actions safe: nothing it runs
 ; elevated can be changed by a standard user.
@@ -59,7 +59,7 @@ Name: "background"; Description: "Keep apps updated in the background (runs as y
 Name: "storelinks"; Description: "Open Microsoft Store links in Storely (you confirm it in Windows Settings next)"; GroupDescription: "Microsoft Store links:"; Flags: unchecked
 
 [InstallDelete]
-; upgrades: drop the previous build's runtime so no stale modules are left behind
+; upgrades from 1.x: drop its Python runtime
 Type: filesandordirs; Name: "{app}\_internal"
 ; "My Store" (before 1.2): its program folder and shortcuts - settings are carried over by the app itself
 Type: filesandordirs; Name: "{autopf}\My Store"; Check: OldMyStorePresent

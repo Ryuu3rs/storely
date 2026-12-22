@@ -1,5 +1,36 @@
 # Changelog
 
+## [2.0.0] - 2026-12-22
+
+Storely has been rewritten as a native Windows program. It looks and works the same, and your settings, history and
+downloads carry over, but it no longer brings its own Python and Qt along.
+
+### Faster and smaller
+
+Measured on the same PC, 1.3.1 against 2.0.0:
+
+- The window opens in about 0.1 seconds instead of 1.8.
+- Listing your installed apps takes 0.2 seconds instead of 4.4, and an update check 3 seconds instead of 7.5.
+- About 40 MB of memory instead of 184.
+- 25 MB on disk instead of 140, and an 8 MB download instead of 38.
+
+### New
+
+- **Settings > About > Licences** lists the open-source software inside Storely.
+
+### Fixed
+
+- Apps with a background service that never stops, such as ChatGPT, could not be updated unless you chose "close".
+- "Skip version" could be offered for a version older than the one you have.
+- Very long version numbers from winget were cut in the wrong place, so the wrong versions were shown.
+- "Fix stuck install" now says in plain words when Windows doesn't allow one of its own services to be restarted.
+- A Store service that doesn't answer no longer holds up an update for more than 15 seconds.
+
+### Good to know
+
+- 2.0.0 installs over 1.x, either from inside Storely or with the installer. The 1.x source stays under the
+  [v1.3.1 tag](https://github.com/Ryuu3rs/storely/tree/v1.3.1).
+
 ## [1.3.1] - 2026-10-30
 
 1.3.0 was never published: its build was missing one compiled part and didn't start. 1.3.1 is the same
