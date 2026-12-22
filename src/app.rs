@@ -1915,7 +1915,7 @@ pub mod tests {
         assert_eq!(m.counts(), (2, 1));
         m.act("update-all", (0.0, 0.0));
         let keys: Vec<String> = m.queue.items().into_iter().filter(|i| !i.state.finished()).map(|i| i.key).collect();
-        assert_eq!(keys, ["A_8wekyb3d8bbwe", "VCLibs|x64"]);
+        assert_eq!(keys, ["A_8wekyb3d8bbwe".to_string(), format!("VCLibs|{}", crate::fe3::ARCH)]);
         assert_eq!(m.page, Page::Downloads);
         m.act("update-others", (0.0, 0.0));
         answer(&mut m, false);
