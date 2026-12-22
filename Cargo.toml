@@ -28,7 +28,7 @@ getrandom = "0.3"
 base64 = "0.22"
 ed25519-dalek = "3"
 regex = "1"
-roxmltree = "0.20"
+roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
