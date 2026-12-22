@@ -251,12 +251,12 @@ fn install(a: &Args, res: &mut Outcome) -> Result<()> {
 }
 
 fn store_auto(on: bool, res: &mut Outcome) -> Result<()> {
-    let k = LOCAL_MACHINE.create(r"SOFTWARE\Policies\Microsoft\WindowsStore")?;
+    let k = LOCAL_MACHINE.create(r"SOFTWARE\Policies\Microsoft\WindowsStore").map_err(|e| Error::msg(e.to_string()))?;
     if on {
         let _ = k.remove_value("AutoDownload");
         res.steps.push("Store automatic updates: Windows default".into());
     } else {
-        k.set_u32("AutoDownload", 2)?;
+        k.set_u32("AutoDownload", 2).map_err(|e| Error::msg(e.to_string()))?;
         res.steps.push("Store automatic updates: off".into());
     }
     Ok(())

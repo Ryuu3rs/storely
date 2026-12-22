@@ -42,10 +42,12 @@ date - Store apps and your other programs - from one page.
 
 ### Speed and size
 
+Lower is better in every row. Storely's window is there about 6 times sooner, with a quarter of the memory.
+
 |                                       | **Storely 2.0** | Microsoft Store |
 | ------------------------------------- | --------------- | --------------- |
-| Window on screen after you open it    | **0.15 s**      | 0.9 s           |
-| Opening an app's page the first time  | **1.3 s**       | 1.5 s           |
+| Time until the window is on screen    | **150 ms**      | 900 ms          |
+| Opening an app's page the first time  | **1,300 ms**    | 1,500 ms        |
 | Memory on the home page               | **36 MB**       | 152 MB          |
 | Size on disk                          | **30 MB**       | 124 MB          |
 

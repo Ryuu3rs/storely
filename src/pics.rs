@@ -106,7 +106,7 @@ fn colour(s: &str) -> Option<(u8, u8, u8)> {
 
 /// The letter and its colour, for an app without a picture (yet).
 pub fn letter(title: &str) -> (String, (u8, u8, u8)) {
-    let hue = f32::from(Md5::digest(title.as_bytes())[0]) / 256.0 * 6.0;
+    let hue = f32::from(<Md5 as md5::Digest>::digest(title.as_bytes())[0]) / 256.0 * 6.0;
     // hsl(hue, 35%, 27%), as in the Python version
     let (l, s) = (70.0 / 255.0, 90.0 / 255.0);
     let c = (1.0 - (2.0 * l - 1.0f32).abs()) * s;

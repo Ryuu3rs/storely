@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.0.1] - not released yet
+
+### Changed
+
+- Newer versions of five of the libraries inside Storely (tray icon, registry, XML, MD5 and random numbers).
+
 ## [2.0.0] - 2026-12-22
 
 Storely has been rewritten as a native Windows program. It looks and works the same, and your settings, history and
