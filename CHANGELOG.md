@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0] - not released yet
+
+### Added
+
+- App pages have a new look: the app's artwork at the top, the main numbers side by side, bigger screenshots in their own shape, and reviews with stars.
+- Click a screenshot to see it large. Scroll or double-click to zoom, drag to move, arrow keys for the next one, Esc to close.
+
+### Changed
+
+- Screenshots of the PC version come before those of phones and consoles.
+- Long descriptions open short, with a "Show more" button.
+- Requirements that say nothing ("Not specified") or repeat themselves are left out.
+
 ## [2.0.2] - 2026-12-22
 
 ### Added

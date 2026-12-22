@@ -1,11 +1,11 @@
 import { AboutSlint, ListView, ScrollView, Palette } from "std-widgets.slint";
 
-export enum BlockKind { text, muted, copy, title, heading, hero, chips, shelf, grid, row, toggle, app, shots, field, made-with }
+export enum BlockKind { text, muted, copy, title, heading, hero, chips, shelf, grid, row, toggle, app, shots, field, made-with, stats, facts, review }
 export enum Tone { normal, good, bad, warn, accent }
 
 export struct Btn { text: string, icon: string, act: string, accent: bool, flat: bool, disabled: bool, tip: string }
 export struct Pic { image: image, ready: bool, letter: string, colour: color }
-export struct Tile { act: string, title: string, sub: string, rating: string, badge: string, tone: Tone, pic: Pic }
+export struct Tile { act: string, title: string, sub: string, rating: string, badge: string, tone: Tone, pic: Pic, at: length, wide: length }
 export struct Block {
     kind: BlockKind,
     text: string,
@@ -20,6 +20,20 @@ export struct Block {
     act: string,
     buttons: [Btn],
     tiles: [Tile],
+    // all tiles side by side
+    extent: length,
+}
+export struct ViewerData {
+    picture: image,
+    // the real one, not the small copy from the page
+    sharp: bool,
+    problem: string,
+    // as published
+    w: float,
+    h: float,
+    at: int,
+    count: int,
+    title: string,
 }
 export struct MenuItem { text: string, act: string, checked: bool, danger: bool, line: bool }
 export struct DialogData { text: string, options: [string], check: string, ok: string, cancel: string, way-out: bool, danger: bool }
@@ -250,6 +264,7 @@ component Card inherits Rectangle {
     in property <string> act;
     in property <bool> tab-stop: true;
     out property <bool> hover: ta.has-hover && act != "";
+    out property <bool> focused: fs.has-focus;
     border-radius: 8px;
     border-width: fs.has-focus ? 2px : 1px;
     border-color: fs.has-focus ? Theme.accent : Theme.card-border;
@@ -416,7 +431,6 @@ component Strip inherits VerticalLayout {
     in property <Block> b;
     in property <length> tile-width: 168px;
     in property <length> tile-height: 228px;
-    in property <bool> shots;
     property <length> step: tile-width + 12px;
     property <length> full: b.tiles.length * step - 12px;
     spacing: 8px;
@@ -458,16 +472,152 @@ component Strip inherits VerticalLayout {
             y: 0;
             width: root.tile-width;
             height: root.tile-height;
-            if !root.shots: TileCard { data: t; }
-            if root.shots && t.pic.ready: Image {
+            TileCard { data: t; }
+        }
+    }
+}
+
+component ShotsBlock inherits VerticalLayout {
+    in property <Block> b;
+    spacing: 10px;
+    function slide(to: length) {
+        fl.viewport-x = clamp(to, min(0px, fl.width - b.extent), 0px);
+    }
+    HorizontalLayout {
+        padding-top: 14px;
+        spacing: 4px;
+        Text {
+            text: b.text;
+            color: Theme.text;
+            font-size: 19px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+        if b.extent > fl.width: Push {
+            data: { icon: "\u{e76b}", tip: "Scroll left", flat: true };
+            off: fl.viewport-x >= 0px;
+            clicked => { root.slide(fl.viewport-x + fl.width * 0.8); }
+        }
+        if b.extent > fl.width: Push {
+            data: { icon: "\u{e76c}", tip: "Scroll right", flat: true };
+            off: fl.viewport-x <= fl.width - b.extent;
+            clicked => { root.slide(fl.viewport-x - fl.width * 0.8); }
+        }
+    }
+    fl := Flickable {
+        height: 300px;
+        interactive: false;
+        viewport-width: max(self.width, b.extent);
+        viewport-height: self.height;
+        for t[i] in b.tiles: card := Card {
+            x: t.at;
+            y: 0;
+            width: t.wide;
+            height: 300px;
+            act: t.act;
+            accessible-role: button;
+            accessible-label: "Screenshot " + (i + 1);
+            accessible-description: "Opens it large";
+            accessible-action-default => { Ui.act(t.act, 0px, 0px); }
+            changed focused => {
+                if (self.focused) {
+                    root.slide((fl.width - t.wide) / 2 - t.at);
+                }
+            }
+            if t.pic.ready: Image {
                 source: t.pic.image;
                 width: 100%;
                 height: 100%;
-                image-fit: contain;
-                accessible-role: image;
-                accessible-label: "Screenshot " + (i + 1);
+                accessible-role: none;
+            }
+            if card.hover || card.focused: Rectangle {
+                border-radius: 8px;
+                border-width: 2px;
+                border-color: Theme.accent;
+            }
+            if card.hover: Rectangle {
+                x: parent.width - 44px;
+                y: 10px;
+                width: 34px;
+                height: 34px;
+                border-radius: 17px;
+                background: #000000b0;
+                Glyph { text: "\u{e8a3}"; color: white; font-size: 15px; }
             }
         }
+    }
+}
+
+component StatsBlock inherits HorizontalLayout {
+    in property <Block> b;
+    for t[i] in b.tiles: Rectangle {
+        horizontal-stretch: 1;
+        preferred-width: 0px;
+        height: 64px;
+        accessible-role: text;
+        accessible-label: t.title + " " + t.sub;
+        if i > 0: Rectangle { x: 0; width: 1px; height: 34px; background: Theme.border; }
+        VerticalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 3px;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text { text: t.title; color: Theme.text; font-size: 17px; font-weight: 600; overflow: elide; accessible-role: none; }
+                if t.badge != "": Glyph { text: "\u{e735}"; color: Theme.accent; font-size: 14px; }
+            }
+            Muted { text: t.sub; font-size: 12px; horizontal-alignment: center; accessible-role: none; }
+        }
+    }
+}
+
+component FactsBlock inherits Rectangle {
+    in property <Block> b;
+    property <int> columns: clamp(floor(self.width / 330px), 1, 3);
+    height: ceil(b.tiles.length / columns) * 52px;
+    for t[i] in b.tiles: Rectangle {
+        x: mod(i, root.columns) * self.width;
+        y: floor(i / root.columns) * 52px;
+        width: root.width / root.columns;
+        height: 52px;
+        accessible-role: text;
+        accessible-label: t.sub + ": " + t.title;
+        VerticalLayout {
+            padding-right: 20px;
+            spacing: 2px;
+            alignment: start;
+            Muted { text: t.sub; font-size: 12px; accessible-role: none; }
+            Text { text: t.title; color: Theme.text; overflow: elide; accessible-role: none; }
+        }
+    }
+}
+
+component ReviewBlock inherits Rectangle {
+    in property <Block> b;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    background: Theme.card;
+    VerticalLayout {
+        padding: 16px;
+        padding-top: 13px;
+        padding-bottom: 14px;
+        spacing: 7px;
+        HorizontalLayout {
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 2px;
+                accessible-role: text;
+                accessible-label: b.progress + " out of 5";
+                for i in 5: Glyph { text: i < b.progress ? "\u{e735}" : "\u{e734}"; color: i < b.progress ? Theme.accent : Theme.text2; font-size: 13px; }
+            }
+            Text { text: b.text; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+            Muted { text: b.status; vertical-alignment: center; }
+        }
+        if b.sub != "": Text { text: b.sub; color: Theme.text2; wrap: word-wrap; }
     }
 }
 
@@ -626,27 +776,49 @@ component ToggleBlock inherits HorizontalLayout {
     if b.buttons.length > 0: Buttons { data: b.buttons; }
 }
 
-component AppBlock inherits HorizontalLayout {
+component AppBlock inherits Rectangle {
     in property <Block> b;
-    spacing: 24px;
-    VerticalLayout {
-        alignment: start;
-        PicView { pic: b.pic; size: 96px; }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        spacing: 6px;
-        alignment: start;
-        Text { text: b.text; color: Theme.text; font-size: 27px; font-weight: 600; wrap: word-wrap; }
-        Text { text: b.sub; color: Theme.text2; wrap: word-wrap; }
-        HorizontalLayout {
-            padding-top: 6px;
-            spacing: 8px;
-            alignment: start;
-            for x in b.buttons: Push { data: x; }
+    // room for the artwork next to the text
+    property <bool> art: b.tiles.length > 0 && root.width >= 820px;
+    min-height: art ? 302px : 0px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Theme.card-border;
+    background: Theme.card;
+    for t in b.tiles: Rectangle {
+        if root.art && t.pic.ready: Image {
+            x: root.width - self.width - 1px;
+            y: 1px;
+            width: 533px;
+            height: 300px;
+            source: t.pic.image;
+            accessible-role: none;
         }
-        if b.status != "": Text { text: b.status; color: Theme.tone(b.tone); wrap: word-wrap; }
-        if b.progress >= 0: Bar { value: b.progress; }
+    }
+    HorizontalLayout {
+        padding: 28px;
+        padding-right: root.art ? 330px : 28px;
+        spacing: 26px;
+        VerticalLayout {
+            alignment: center;
+            PicView { pic: b.pic; size: 112px; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 5px;
+            alignment: center;
+            Text { text: b.text; color: Theme.text; font-size: 30px; font-weight: 700; wrap: word-wrap; }
+            if b.tip != "": Text { text: b.tip; color: Theme.accent; font-size: 14px; font-weight: 600; overflow: elide; }
+            if b.sub != "": Text { text: b.sub; color: Theme.text2; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: 12px;
+                spacing: 8px;
+                alignment: start;
+                for x in b.buttons: Push { data: x; }
+            }
+            if b.status != "": Text { text: b.status; color: Theme.tone(b.tone); wrap: word-wrap; }
+            if b.progress >= 0: Bar { value: b.progress; }
+        }
     }
 }
 
@@ -711,7 +883,10 @@ component BlockView inherits VerticalLayout {
     if b.kind == BlockKind.hero: HeroBlock { b: b; }
     if b.kind == BlockKind.chips: ChipsBlock { b: b; }
     if b.kind == BlockKind.shelf: Strip { b: b; }
-    if b.kind == BlockKind.shots: Strip { b: b; shots: true; tile-width: 360px; tile-height: 210px; }
+    if b.kind == BlockKind.shots: ShotsBlock { b: b; }
+    if b.kind == BlockKind.stats: StatsBlock { b: b; }
+    if b.kind == BlockKind.facts: FactsBlock { b: b; }
+    if b.kind == BlockKind.review: ReviewBlock { b: b; }
     if b.kind == BlockKind.grid: GridBlock { b: b; }
     if b.kind == BlockKind.row: RowBlock { b: b; }
     if b.kind == BlockKind.toggle: ToggleBlock { b: b; }
@@ -1019,7 +1194,209 @@ component DialogOverlay inherits Rectangle {
     }
 }
 
+// On the viewer's dark background, whatever the theme.
+component ViewerButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> name;
+    in property <bool> off;
+    callback clicked;
+    function press() {
+        if (!root.off) {
+            root.clicked();
+        }
+    }
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background: off ? #26262680 : ta.pressed ? #6a6a6a : ta.has-hover ? #555555 : #303030e0;
+    accessible-role: button;
+    accessible-label: name;
+    accessible-enabled: !off;
+    accessible-action-default => { root.press(); }
+    ta := TouchArea { mouse-cursor: root.off ? default : pointer; clicked => { root.press(); } }
+    Glyph { text: root.icon; color: root.off ? #ffffff40 : white; font-size: 16px; accessible-role: none; }
+}
+
+component ViewerOverlay inherits Rectangle {
+    in property <ViewerData> v;
+    // no question in front of it
+    in property <bool> top;
+    callback size-wanted(length, length);
+
+    property <float> shape: v.w > 0 && v.h > 0 ? v.w / v.h : 16 / 9;
+    property <length> room-w: max(100px, root.width - 150px);
+    property <length> room-h: max(100px, root.height - 116px);
+    // the whole picture; a small one is not blown up much
+    property <length> fit-w: min(room-w, room-h * shape, max(v.w, 200) * 1.5px);
+    property <float> most: max(3, v.w * 2px / fit-w);
+    property <float> zoom: 1;
+    property <length> shown-w: round(fit-w * zoom / 1phx) * 1phx;
+    property <length> shown-h: round(fit-w * zoom / shape / 1phx) * 1phx;
+    // how far its middle is from the middle of the window
+    property <length> off-x;
+    property <length> off-y;
+    property <length> from-x;
+    property <length> from-y;
+    property <float> was;
+    property <bool> dragged;
+    property <length> asked;
+    property <int> at: v.at;
+    changed at => {
+        root.zoom = 1;
+        root.off-x = 0;
+        root.off-y = 0;
+        root.asked = 0;
+    }
+    changed top => {
+        if (root.top) {
+            fs.focus();
+        }
+    }
+    function keep-in() {
+        root.off-x = clamp(root.off-x, -max(0px, (root.shown-w - root.room-w) / 2), max(0px, (root.shown-w - root.room-w) / 2));
+        root.off-y = clamp(root.off-y, -max(0px, (root.shown-h - root.room-h) / 2), max(0px, (root.shown-h - root.room-h) / 2));
+    }
+    // the point under the mouse (from the middle) stays where it is
+    function zoom-to(to: float, x: length, y: length) {
+        root.was = root.zoom;
+        root.zoom = clamp(to, 1, root.most);
+        root.off-x = x - (x - root.off-x) * (root.zoom / root.was);
+        root.off-y = y - (y - root.off-y) * (root.zoom / root.was);
+        root.keep-in();
+    }
+
+    background: #121212;
+    accessible-role: groupbox;
+    accessible-label: v.title + ", screenshot " + (v.at + 1) + " of " + v.count;
+
+    // a sharp copy for this size: at once for a new picture, then as zooming goes on
+    Timer {
+        interval: root.asked == 0px ? 1ms : 80ms;
+        running: root.asked != root.shown-w;
+        triggered => {
+            root.asked = root.shown-w;
+            root.size-wanted(root.shown-w, root.shown-h);
+        }
+    }
+
+    fs := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                if (!e.repeat) { Ui.act("shot-close", 0px, 0px); }
+            } else if (e.text == Key.RightArrow || e.text == Key.PageDown || e.text == " ") {
+                Ui.act("shot-next", 0px, 0px);
+            } else if (e.text == Key.LeftArrow || e.text == Key.PageUp) {
+                Ui.act("shot-prev", 0px, 0px);
+            } else if (e.text == "+" || e.text == "=" || e.text == Key.UpArrow) {
+                root.zoom-to(root.zoom * 1.25, 0px, 0px);
+            } else if (e.text == "-" || e.text == Key.DownArrow) {
+                root.zoom-to(root.zoom / 1.25, 0px, 0px);
+            } else if (e.text == "0") {
+                root.zoom-to(1, 0px, 0px);
+            }
+            return accept;
+        }
+    }
+
+    Image {
+        x: round((root.width - self.width) / 2 / 1phx + root.off-x / 1phx) * 1phx;
+        y: round((root.height - self.height) / 2 / 1phx + root.off-y / 1phx) * 1phx;
+        width: root.shown-w;
+        height: root.shown-h;
+        source: v.picture;
+        accessible-role: image;
+        accessible-label: "Screenshot " + (v.at + 1);
+    }
+
+    ta := TouchArea {
+        mouse-cursor: root.zoom <= 1 ? default : self.pressed ? grabbing : grab;
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) {
+                root.dragged = false;
+                root.from-x = root.off-x;
+                root.from-y = root.off-y;
+            }
+        }
+        moved => {
+            if (abs((self.mouse-x - self.pressed-x) / 1px) + abs((self.mouse-y - self.pressed-y) / 1px) > 5) {
+                root.dragged = true;
+            }
+            if (root.dragged && root.zoom > 1) {
+                root.off-x = root.from-x + self.mouse-x - self.pressed-x;
+                root.off-y = root.from-y + self.mouse-y - self.pressed-y;
+                root.keep-in();
+            }
+        }
+        // a click beside the picture closes it
+        clicked => {
+            if (!root.dragged && (abs((self.mouse-x - root.width / 2) / 1px) > root.shown-w / 2px
+                || abs((self.mouse-y - root.height / 2) / 1px) > root.shown-h / 2px)) {
+                Ui.act("shot-close", 0px, 0px);
+            }
+        }
+        double-clicked => {
+            root.zoom-to(root.zoom > 1 ? 1 : clamp(v.w * 1px / root.fit-w, 2, root.most), self.mouse-x - root.width / 2, self.mouse-y - root.height / 2);
+        }
+        scroll-event(e) => {
+            if (e.delta-y != 0) {
+                root.zoom-to(e.delta-y > 0 ? root.zoom * 1.2 : root.zoom / 1.2, self.mouse-x - root.width / 2, self.mouse-y - root.height / 2);
+            }
+            accept
+        }
+    }
+
+    Rectangle {
+        y: 0;
+        height: 56px;
+        background: #121212c0;
+        HorizontalLayout {
+            padding: 8px;
+            padding-left: 20px;
+            spacing: 8px;
+            Text { text: v.title; color: white; font-size: 15px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            Text { text: (v.at + 1) + " of " + v.count; color: #ffffffa0; vertical-alignment: center; }
+            Text {
+                text: v.problem != "" ? v.problem : v.sharp ? "" : "Loading...";
+                color: #ffffffa0;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            Text { text: round(root.zoom * 100) + "%"; color: #ffffffa0; vertical-alignment: center; }
+            ViewerButton { icon: "\u{e71f}"; name: "Zoom out"; off: root.zoom <= 1; clicked => { root.zoom-to(root.zoom / 1.5, 0px, 0px); } }
+            ViewerButton { icon: "\u{e8a3}"; name: "Zoom in"; off: root.zoom >= root.most; clicked => { root.zoom-to(root.zoom * 1.5, 0px, 0px); } }
+            ViewerButton { icon: "\u{e711}"; name: "Close"; clicked => { Ui.act("shot-close", 0px, 0px); } }
+        }
+    }
+    if v.count > 1: ViewerButton {
+        x: 18px;
+        icon: "\u{e76b}";
+        name: "Previous screenshot";
+        off: v.at <= 0;
+        clicked => { Ui.act("shot-prev", 0px, 0px); }
+    }
+    if v.count > 1: ViewerButton {
+        x: root.width - self.width - 18px;
+        icon: "\u{e76c}";
+        name: "Next screenshot";
+        off: v.at >= v.count - 1;
+        clicked => { Ui.act("shot-next", 0px, 0px); }
+    }
+    if root.zoom <= 1: Text {
+        y: root.height - 36px;
+        text: "Scroll or double-click to zoom, drag to move, arrow keys for the next one, Esc to close";
+        color: #ffffff80;
+        font-size: 12px;
+    }
+}
+
 export component MainWindow inherits Window {
+    // none or one
+    in property <[ViewerData]> viewer;
+    callback viewer-size(length, length);
     in property <[Block]> blocks;
     in property <string> page: "home";
     in property <bool> can-go-back;
@@ -1038,7 +1415,7 @@ export component MainWindow inherits Window {
     callback answered(bool, bool, int, bool);
     public function to-top() { list.viewport-y = 0; }
 
-    property <bool> open: menu.length > 0 || dialogs.length > 0;
+    property <bool> open: menu.length > 0 || dialogs.length > 0 || viewer.length > 0;
     changed open => {
         if (!self.open) {
             keys.focus();
@@ -1193,6 +1570,13 @@ export component MainWindow inherits Window {
         }
     }
 
+    for v in root.viewer: ViewerOverlay {
+        width: 100%;
+        height: 100%;
+        v: v;
+        top: root.dialogs.length == 0;
+        size-wanted(w, h) => { root.viewer-size(w, h); }
+    }
     if root.menu.length > 0: MenuOverlay {
         width: 100%;
         height: 100%;

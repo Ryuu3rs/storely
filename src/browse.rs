@@ -213,6 +213,7 @@ impl Browse {
     pub fn as_product(&self, id: &str) -> Result<Product> {
         let p = self.payload(id)?;
         let im = icon(&p["Images"]);
+        let (screenshots, shot_sizes) = crate::catalog::shots(&p["Images"], "ImageType", "Url");
         Ok(Product {
             product_id: id.into(),
             title: opt(&p["Title"]).unwrap_or_else(|| id.into()),
@@ -225,11 +226,8 @@ impl Browse {
             rating_count: int(&p["RatingCount"]),
             price: float(&p["Price"]).unwrap_or(0.0),
             category: text(&p["Categories"][0]),
-            screenshots: list(&p["Images"])
-                .filter(|i| i["ImageType"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("screenshot")))
-                .take(8)
-                .filter_map(|i| image_url(&i["Url"]))
-                .collect(),
+            screenshots,
+            shot_sizes,
             ..Default::default()
         })
     }

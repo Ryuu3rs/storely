@@ -5,12 +5,12 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, SharedPixelBuffer, Timer, VecModel, Weak};
 use storely::app::{Host, Main, Page, Post};
-use storely::pics::{self, Fit};
+use storely::pics::{self, Fit, Pixels, Style};
 use storely::view::{self, Answer};
 use storely::{background, helper, links, log, paths, settings, win};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem as TrayItem, PredefinedMenuItem};
@@ -104,6 +104,12 @@ fn window(args: &[String]) -> Result<(), slint::PlatformError> {
         with(move |s| {
             s.app.answer(Answer { ok, dismissed, index: index.max(0) as usize, checked });
             s.sync();
+        })
+    });
+    w.on_viewer_size(|w, h| {
+        with(move |s| {
+            let k = s.win.window().scale_factor();
+            s.viewer.size((w * k).round() as u32, (h * k).round() as u32);
         })
     });
     w.window().on_close_requested(|| {
@@ -230,6 +236,9 @@ fn with(f: impl FnOnce(&mut Shell) + 'static) {
     });
 }
 
+/// Between screenshots.
+const GAP: f32 = 12.0;
+
 /// What a row on screen shows now, with its own lists of buttons and tiles so an update changes them in place (a button
 /// replaced while the mouse is down on it would lose the click).
 struct Row {
@@ -260,12 +269,15 @@ struct Shell {
     menu: Vec<view::MenuItem>,
     dialog: Option<view::Dialog>,
     pics: Pics,
+    viewer: Viewer,
 }
 
 impl Shell {
     fn new(app: Main, win: ui::MainWindow) -> Self {
         let blocks = Rc::new(VecModel::default());
         win.set_blocks(blocks.clone().into());
+        let viewer = Viewer::default();
+        win.set_viewer(viewer.shown.clone().into());
         Shell {
             app,
             theme: String::new(),
@@ -279,6 +291,7 @@ impl Shell {
             menu: vec![],
             dialog: None,
             pics: Pics::new(),
+            viewer,
         }
     }
 
@@ -356,19 +369,36 @@ impl Shell {
             let d: Vec<_> = self.dialog.iter().map(dialog).collect();
             w.set_dialogs(ModelRc::new(VecModel::from(d)));
         }
-        w.global::<ui::Ui>().set_modal(!self.menu.is_empty() || self.dialog.is_some());
+        if self.app.viewer != self.viewer.at {
+            let shots = self.app.shots();
+            match self.app.viewer.filter(|i| *i < shots.len()) {
+                Some(i) => {
+                    let title = self.app.detail.as_ref().and_then(|d| d.product.as_ref()).map(|p| p.title.clone());
+                    // what the page already has, until the real one is here
+                    let small = self.pics.any(&shots[i].0);
+                    self.viewer.open(i, &shots, &title.unwrap_or_default(), small);
+                }
+                None => self.viewer.close(),
+            }
+        }
+        w.global::<ui::Ui>().set_modal(!self.menu.is_empty() || self.dialog.is_some() || self.app.viewer.is_some());
     }
 
     fn row(&mut self, i: usize, b: view::Block, scale: f32) {
         let size = |dip: f32| (dip * scale).round() as u32;
-        let square = |dip: f32| Fit { w: size(dip), h: size(dip), round: size((dip / 8.0).max(6.0)).max(1) };
-        let own = square(if b.kind == view::Kind::App { 96.0 } else { 40.0 });
-        let tile = if b.kind == view::Kind::Shots { Fit { w: size(360.0), h: size(210.0), round: 0 } } else { square(84.0) };
+        let square =
+            |dip: f32| Fit { w: size(dip), h: size(dip), round: size((dip / 8.0).max(6.0)).max(1), style: Style::Icon };
+        let own = square(if b.kind == view::Kind::App { 112.0 } else { 40.0 });
+        let tile = |t: &view::Tile| match b.kind {
+            view::Kind::Shots => Fit { w: size(t.wide), h: size(view::SHOT_H), round: size(8.0), style: Style::Shot },
+            view::Kind::App => Fit { w: size(view::ART.0), h: size(view::ART.1), round: size(9.0), style: Style::Art },
+            _ => square(84.0),
+        };
         let mut pics = Vec::with_capacity(1 + b.tiles.len());
         let has_pic = matches!(b.kind, view::Kind::Row | view::Kind::App);
         pics.push(has_pic && self.pics.want(&b.pic, own));
         if !matches!(b.kind, view::Kind::Chips) {
-            pics.extend(b.tiles.iter().map(|t| self.pics.want(&t.pic, tile)));
+            pics.extend(b.tiles.iter().map(|t| self.pics.want(&t.pic, tile(t))));
         }
         if self.rows.get(i).is_some_and(|r| r.now == b && r.pics == pics) {
             return;
@@ -395,7 +425,9 @@ impl Shell {
                 rating: t.rating.as_str().into(),
                 badge: t.badge.as_str().into(),
                 tone: tone(t.tone),
-                pic: self.pics.get(&t.pic, tile),
+                pic: self.pics.get(&t.pic, tile(t)),
+                at: b.tiles[..k].iter().map(|t| t.wide + GAP).sum(),
+                wide: t.wide,
             }
         });
         let data = ui::Block {
@@ -411,6 +443,7 @@ impl Shell {
             act: b.act.as_str().into(),
             buttons: buttons.clone().into(),
             tiles: tiles.clone().into(),
+            extent: b.tiles.iter().map(|t| t.wide + GAP).sum::<f32>() - GAP,
         };
         let row = Row { now: b, pics, buttons, tiles };
         if i < self.rows.len() {
@@ -517,10 +550,17 @@ fn kind(k: view::Kind) -> ui::BlockKind {
         K::Shots => B::Shots,
         K::Field => B::Field,
         K::MadeWith => B::MadeWith,
+        K::Stats => B::Stats,
+        K::Facts => B::Facts,
+        K::Review => B::Review,
     }
 }
 
 // ---------------------------------------------------------------------------------------------------------- pictures
+
+fn rgb(p: &image::RgbImage) -> Image {
+    Image::from_rgb8(SharedPixelBuffer::clone_from_slice(p, p.width(), p.height()))
+}
 
 type Wanted = (view::Pic, Fit);
 
@@ -558,8 +598,14 @@ impl Pics {
                             if shade != s.pics.dark.load(Ordering::Relaxed) {
                                 return;
                             }
-                            s.pics.bytes += px.rgba.len();
-                            let img = Image::from_rgba8(SharedPixelBuffer::clone_from_slice(&px.rgba, px.w, px.h));
+                            let (img, n) = match px {
+                                Pixels::Solid(p) => (rgb(&p), p.len()),
+                                Pixels::Clear(p) => {
+                                    let b = SharedPixelBuffer::clone_from_slice(&p, p.width(), p.height());
+                                    (Image::from_rgba8_premultiplied(b), p.len())
+                                }
+                            };
+                            s.pics.bytes += n;
                             s.pics.have.insert(next, Some(img));
                             s.soon();
                         })
@@ -594,6 +640,11 @@ impl Pics {
         false
     }
 
+    /// Whatever size of this picture is at hand.
+    fn any(&self, url: &str) -> Option<Image> {
+        self.have.iter().find(|(k, v)| k.0.url.as_deref() == Some(url) && v.is_some()).and_then(|(_, v)| v.clone())
+    }
+
     fn get(&self, p: &view::Pic, fit: Fit) -> ui::Pic {
         let image = self.have.get(&(p.clone(), fit)).cloned().flatten();
         let (letter, (r, g, b)) = pics::letter(&p.title);
@@ -609,6 +660,140 @@ impl Pics {
             self.have.clear();
             self.bytes = 0;
         }
+    }
+}
+
+/// The screenshot filling the window. Its full-size copy lives only while it's open.
+#[derive(Default)]
+struct Viewer {
+    at: Option<usize>,
+    shown: Rc<VecModel<ui::ViewerData>>,
+    job: Arc<Mutex<BigJob>>,
+}
+
+#[derive(Default)]
+struct BigJob {
+    url: String,
+    published: (u32, u32),
+    size: (u32, u32),
+    near: Vec<(String, u32)>,
+    /// a thread is working on `url`, and looks at `size` again before it stops
+    busy: bool,
+    picture: Option<Arc<image::RgbImage>>,
+}
+
+fn hold(job: &Mutex<BigJob>) -> MutexGuard<'_, BigJob> {
+    job.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Viewer {
+    fn open(&mut self, i: usize, shots: &[(String, (u32, u32))], title: &str, small: Option<Image>) {
+        let (url, published) = shots[i].clone();
+        let guess = small.as_ref().map(|s| s.size()).map_or((1920, 1080), |s| (s.width, s.height));
+        let shape = if published.0 > 0 && published.1 > 0 { published } else { guess };
+        let near = [i.checked_add(1), i.checked_sub(1)].into_iter().flatten().filter_map(|k| shots.get(k));
+        let near = near.map(|(u, s)| (u.clone(), s.0)).collect();
+        *hold(&self.job) = BigJob { url, published, near, ..Default::default() };
+        let data = ui::ViewerData {
+            picture: small.unwrap_or_default(),
+            sharp: false,
+            problem: "".into(),
+            w: shape.0 as f32,
+            h: shape.1 as f32,
+            at: i as i32,
+            count: shots.len() as i32,
+            title: title.into(),
+        };
+        self.at = Some(i);
+        // change it in place: a new one would lose the keyboard
+        if self.shown.row_count() == 0 { self.shown.push(data) } else { self.shown.set_row_data(0, data) }
+    }
+
+    fn close(&mut self) {
+        self.at = None;
+        self.shown.set_vec(vec![]);
+        *hold(&self.job) = BigJob::default();
+    }
+
+    fn size(&self, w: u32, h: u32) {
+        let mut j = hold(&self.job);
+        if j.url.is_empty() || w == 0 || h == 0 {
+            return;
+        }
+        j.size = (w, h);
+        if !std::mem::replace(&mut j.busy, true) {
+            let (job, url) = (self.job.clone(), j.url.clone());
+            let _ = std::thread::Builder::new().name("viewer".into()).spawn(move || sharpen(&job, &url));
+        }
+    }
+
+    fn ready(&mut self, url: &str, img: Result<image::RgbImage, String>, real: (u32, u32)) {
+        if hold(&self.job).url != url {
+            return;
+        }
+        let Some(mut d) = self.shown.row_data(0) else { return };
+        match img {
+            Ok(px) => {
+                d.picture = rgb(&px);
+                d.sharp = true;
+                // Microsoft didn't say, or said something else
+                let (w, h) = (real.0 as f32, real.1 as f32);
+                if (d.w / d.h - w / h).abs() > 0.02 {
+                    (d.w, d.h) = (w, h);
+                }
+            }
+            Err(e) => d.problem = e.as_str().into(),
+        }
+        self.shown.set_row_data(0, d);
+    }
+}
+
+/// Get the picture once, then draw it at the size asked for until that stops changing.
+fn sharpen(job: &Mutex<BigJob>, url: &str) {
+    let post = |img, real| {
+        let url = url.to_string();
+        let _ = slint::invoke_from_event_loop(move || with(move |s| s.viewer.ready(&url, img, real)));
+    };
+    let near = loop {
+        let (have, published, (w, h)) = {
+            let j = hold(job);
+            if j.url != url {
+                return;
+            }
+            (j.picture.clone(), j.published, j.size)
+        };
+        let img = match have {
+            Some(i) => i,
+            None => {
+                let got = pics::big(url, published.0).map(Arc::new);
+                let mut j = hold(job);
+                if j.url != url {
+                    return;
+                }
+                match got {
+                    Ok(i) => j.picture.insert(i).clone(),
+                    Err(e) => {
+                        j.busy = false;
+                        return post(Err(e.to_string()), (0, 0));
+                    }
+                }
+            }
+        };
+        post(Ok(pics::at_size(&img, w, h)), img.dimensions());
+        let mut j = hold(job);
+        if j.url != url {
+            return;
+        }
+        if j.size == (w, h) {
+            j.busy = false;
+            break std::mem::take(&mut j.near);
+        }
+    };
+    for (u, w) in near {
+        if hold(job).url != url {
+            return;
+        }
+        pics::fetch_big(&u, w);
     }
 }
 

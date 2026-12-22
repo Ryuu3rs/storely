@@ -33,6 +33,8 @@ pub struct Product {
     pub category: String,
     pub size: u64,
     pub screenshots: Vec<String>,
+    /// width and height of each, as published
+    pub shot_sizes: Vec<(u32, u32)>,
     pub hero_url: Option<String>,
     pub is_framework: bool,
     /// package identity -> [(platform, min Windows version)]
@@ -76,8 +78,18 @@ pub fn image_url(v: &Value) -> Option<String> {
     u.strip_prefix("http://").map(|r| format!("https://{r}")).or_else(|| u.starts_with("https://").then(|| u.to_string()))
 }
 
+/// Screenshots and their sizes, those of the PC version first.
+pub fn shots(images: &Value, purpose: &str, url: &str) -> (Vec<String>, Vec<(u32, u32)>) {
+    let mut all: Vec<&Value> =
+        list(images).filter(|i| i[purpose].as_str().is_some_and(|t| t.eq_ignore_ascii_case("screenshot"))).collect();
+    all.sort_by_key(|i| i["ImagePositionInfo"].as_str().is_some_and(|p| !p.is_empty() && !p.starts_with("Desktop")));
+    let px = |v: &Value| u32::try_from(int(v)).unwrap_or(0);
+    all.into_iter().filter_map(|i| Some((image_url(&i[url])?, (px(&i["Width"]), px(&i["Height"]))))).take(10).unzip()
+}
+
 fn parse(p: &Value) -> Product {
     let lp = &p["LocalizedProperties"][0];
+    let (screenshots, shot_sizes) = shots(&lp["Images"], "ImagePurpose", "Uri");
     let pick = |purpose: &str, prefer: i64| {
         list(&lp["Images"])
             .filter(|i| i["ImagePurpose"] == purpose)
@@ -117,11 +129,8 @@ fn parse(p: &Value) -> Product {
         currency: text(&price["CurrencyCode"]),
         category: opt(&p["Properties"]["Categories"][0]).unwrap_or_else(|| text(&p["Properties"]["Category"])),
         size: list(&props["Packages"]).map(|x| int(&x["MaxDownloadSizeInBytes"])).max().unwrap_or(0),
-        screenshots: list(&lp["Images"])
-            .filter(|i| i["ImagePurpose"] == "Screenshot")
-            .take(8)
-            .filter_map(|i| image_url(&i["Uri"]))
-            .collect(),
+        screenshots,
+        shot_sizes,
         hero_url: hero.and_then(|h| image_url(&h["Uri"])),
         is_framework: p["ProductKind"].as_str().is_some_and(|k| k.eq_ignore_ascii_case("framework")),
         platforms: list(&props["Packages"])
@@ -234,8 +243,18 @@ mod tests {
         assert_eq!(p.icon_url.as_deref(), Some("https://img/142"));
         assert_eq!((p.rating, p.rating_count, p.price, p.size), (Some(4.5), 12, 2.5, 77));
         assert_eq!((p.wu_category.as_deref(), p.pfn.as_deref()), (Some("cat"), Some("Foo_x")));
-        assert_eq!(p.screenshots, ["https://img/s1"]);
+        assert_eq!((p.screenshots, p.shot_sizes), (vec!["https://img/s1".to_string()], vec![(0, 0)]));
         assert_eq!(p.platforms["Foo_1"], [("Windows.Desktop".to_string(), 2814750438195200)]);
+    }
+
+    #[test]
+    fn screenshots_of_the_pc_version_come_first() {
+        let i = |n: &str, at: &str, w: u32| json!({"ImagePurpose": "Screenshot", "Uri": format!("//i/{n}"), "ImagePositionInfo": at, "Width": w, "Height": 9});
+        let (urls, sizes) = shots(&json!([i("phone", "Mobile/0", 5), i("a", "Desktop/0", 16), i("b", "Desktop/1", 17)]), "ImagePurpose", "Uri");
+        assert_eq!((urls, sizes), (["a", "b", "phone"].map(|n| format!("https://i/{n}")).to_vec(), vec![(16, 9), (17, 9), (5, 9)]));
+        // files kept by older versions have no sizes
+        let old: Product = serde_json::from_value(json!({"title": "x", "screenshots": ["https://i/a"]})).unwrap();
+        assert!(old.screenshots.len() == 1 && old.shot_sizes.is_empty());
     }
 
     #[test]

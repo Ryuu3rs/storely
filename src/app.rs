@@ -133,6 +133,8 @@ pub struct Detail {
     pub details: Load<Details>,
     pub reviews: Vec<Review>,
     pub perms: Vec<Perm>,
+    /// the whole description is showing
+    pub more: bool,
 }
 
 impl Detail {
@@ -190,6 +192,8 @@ pub struct Main {
     pub charts: HashMap<String, Load<Vec<Card>>>,
     pub search: Search,
     pub detail: Option<Detail>,
+    /// the screenshot filling the window
+    pub viewer: Option<usize>,
     pub filter: String,
     pub sort: usize,
     pub tech: bool,
@@ -233,7 +237,7 @@ impl Main {
             failures: HashMap::new(), sizes: HashMap::new(), desktop: BTreeMap::new(), frameworks: vec![], winget: vec![],
             winget_state: WingetState::Unknown, health: None, auto_unjammed: false, update_all_soon: false, after_fix: vec![], release: None,
             ready: None, charts: HashMap::new(), search: Search::default(), detail: None, filter: String::new(), sort: 0,
-            tech: false, extras_open: false, extras: BTreeSet::new(), selftest: None, caches: None, volumes: Load::Busy,
+            viewer: None, tech: false, extras_open: false, extras: BTreeSet::new(), selftest: None, caches: None, volumes: Load::Busy,
             background: None, untrusted: None,
         }
     }
@@ -363,17 +367,33 @@ impl Main {
             let extra = self.stack.len().saturating_sub(30);
             self.stack.drain(..extra);
         }
-        self.visit += 1;
-        self.menu.clear();
-        self.entered();
+        self.arrive();
     }
 
     fn back(&mut self) {
         if let Some(p) = self.stack.pop() {
             self.page = p;
-            self.visit += 1;
-            self.menu.clear();
-            self.entered();
+            self.arrive();
+        }
+    }
+
+    fn arrive(&mut self) {
+        self.visit += 1;
+        self.menu.clear();
+        self.viewer = None;
+        self.entered();
+    }
+
+    /// The open app's screenshots: address, and size as published (0 = not known).
+    pub fn shots(&self) -> Vec<(String, (u32, u32))> {
+        let Some(p) = self.detail.as_ref().and_then(|d| d.product.as_ref()) else { return vec![] };
+        let sizes = p.shot_sizes.iter().copied().chain(std::iter::repeat((0, 0)));
+        p.screenshots.iter().cloned().zip(sizes).collect()
+    }
+
+    fn view_shot(&mut self, to: usize) {
+        if self.page == Page::App && to < self.shots().len() {
+            self.viewer = Some(to);
         }
     }
 
@@ -495,7 +515,7 @@ impl Main {
     fn show_detail(&mut self, id: String, product: Option<Arc<Product>>, app: Option<App>, desk: Option<DesktopApp>) {
         let place = app.as_ref().and_then(|a| a.installed.as_ref()).map(|i| i.location.clone());
         self.detail =
-            Some(Detail { id: id.clone(), product, app, desk, details: Load::Busy, reviews: vec![], perms: vec![] });
+            Some(Detail { id: id.clone(), product, app, desk, details: Load::Busy, reviews: vec![], perms: vec![], more: false });
         // opening another app from an app's page is still a new page
         self.go(Page::App);
         if let Some(place) = place {
@@ -1703,6 +1723,15 @@ impl Main {
                 self.job(a, "Roll back", |e, a, _, _| Ok(format!("Roll back done ({})", e.rollback(a)?)));
             }
             "copy" => win::copy_text(arg),
+            "shot" => self.view_shot(arg.parse().unwrap_or(usize::MAX)),
+            "shot-next" => self.view_shot(self.viewer.map_or(usize::MAX, |i| i + 1)),
+            "shot-prev" => self.view_shot(self.viewer.and_then(|i| i.checked_sub(1)).unwrap_or(usize::MAX)),
+            "shot-close" => self.viewer = None,
+            "more-text" => {
+                if let Some(d) = &mut self.detail {
+                    d.more = !d.more;
+                }
+            }
             "url" => {
                 // publisher-supplied: web links only
                 if arg.starts_with("https://") || arg.starts_with("http://") {

@@ -21,6 +21,65 @@ fn stars(rating: Option<f64>) -> String {
     rating.filter(|r| *r > 0.0).map(|r| format!("{r:.1}")).unwrap_or_default()
 }
 
+fn thousands(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// "PARENTAL GUIDANCE" -> "Parental guidance"; ratings like "PEGI 3" stay as they are.
+fn sentence(s: &str) -> String {
+    if s.len() < 9 || s.chars().any(|c| c.is_lowercase()) {
+        return s.into();
+    }
+    let low = s.to_lowercase();
+    let mut c = low.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// The start of a long text, ending at a line or a word.
+fn opening(text: &str) -> String {
+    let end = text.match_indices('\n').nth(7).map_or(text.len(), |(i, _)| i);
+    let end = text.char_indices().nth(700).map_or(end, |(i, _)| end.min(i));
+    // not worth a button for the last few words
+    if text.len() - end < 80 {
+        return text.into();
+    }
+    let part = &text[..end];
+    let stop = if text[end..].starts_with('\n') { end } else { part.rfind(char::is_whitespace).unwrap_or(end) };
+    format!("{}...", part[..stop].trim_end().trim_end_matches('.'))
+}
+
+/// Publishers' text comes with Windows line ends and rows of empty lines.
+fn tidy(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut empty = 0;
+    for l in text.lines().map(str::trim_end) {
+        empty = if l.trim().is_empty() { empty + 1 } else { 0 };
+        if empty < 2 {
+            out.push_str(l);
+            out.push('\n');
+        }
+    }
+    out.trim().into()
+}
+
+/// What the app needs, without the lines that say nothing, and "recommended" only where it differs.
+fn needs(all: &[(String, String, String)]) -> Vec<(String, String)> {
+    let useful = |v: &str| !v.is_empty() && !v.eq_ignore_ascii_case("not specified");
+    let least = |name: &str| all.iter().find(|(l, n, _)| l == "Minimum" && n == name).map(|x| x.2.as_str());
+    all.iter()
+        .filter(|(l, n, v)| useful(v) && (l == "Minimum" || least(n) != Some(v)))
+        .map(|(l, n, v)| (if l == "Minimum" { n.clone() } else { format!("{n} (recommended)") }, v.clone()))
+        .collect()
+}
+
 fn price(p: &Product) -> String {
     if p.is_free() { "Free".into() } else { format!("{:.2} {}", p.price, p.currency) }
 }
@@ -120,6 +179,7 @@ impl Main {
             badge: if state.is_empty() { c.price_text.clone() } else { state.into() },
             tone,
             pic: Pic { url: c.icon_url.clone(), file: None, title: c.title.clone(), tint: c.tile_color.clone() },
+            ..Default::default()
         }
     }
 
@@ -300,6 +360,7 @@ impl Main {
                 badge: "Update".into(),
                 tone: Tone::Accent,
                 pic: pic(a),
+                ..Default::default()
             };
             let see = Btn::new("See all", "page updates").flat();
             let b = Block::new(Kind::Shelf, format!("Updates for your apps ({})", ups.len())).with(vec![see]);
@@ -403,12 +464,6 @@ impl Main {
             line.push(if d.installed_version.is_empty() { "Not installed".into() } else { format!("Installed {}", d.installed_version) });
         }
         line.extend(p.map(price));
-        let mut top = vec![p.map(|p| p.publisher.clone()).unwrap_or_default()];
-        if let Some(p) = p.filter(|p| p.rating.is_some()) {
-            top.push(format!("Rated {} out of 5  ({} ratings)   \u{b7}   {}", stars(p.rating), p.rating_count, p.category));
-        }
-        top.push(line.join("   \u{b7}   "));
-        top.retain(|l| !l.is_empty());
 
         let key = d.key();
         let queued = self.queue.find(key);
@@ -465,32 +520,72 @@ impl Main {
             title: name.clone(),
             tint: p.and_then(|p| p.tile_color.clone()),
         });
+        let art = p.and_then(|p| p.hero_url.clone()).map(|u| Pic { url: Some(u), ..Default::default() });
         let mut out = vec![Block {
-            sub: top.join("\n"),
+            sub: line.join("   \u{b7}   "),
+            tip: p.map(|p| p.publisher.clone()).unwrap_or_default(),
+            tiles: art.into_iter().map(|pic| Tile { pic, ..Default::default() }).collect(),
             pic: icon,
             status,
             tone,
             progress: bar,
             ..Block::new(Kind::App, name).with(b)
         }];
-        self.facts(&mut out, a.as_ref());
+        out.push(Block { tiles: self.numbers(a.as_ref()), ..Block::new(Kind::Stats, "") });
+        let shots = self.shots();
+        if !shots.is_empty() {
+            let shot = |(i, (u, (w, h))): (usize, (String, (u32, u32)))| {
+                let shape = if w > 0 && h > 0 { w as f32 / h as f32 } else { 16.0 / 9.0 };
+                let wide = (SHOT_H * shape).clamp(SHOT_H * 0.4, SHOT_H * 2.4).round();
+                Tile { act: format!("shot {i}"), wide, pic: Pic { url: Some(u), ..Default::default() }, ..Default::default() }
+            };
+            out.push(Block { tiles: shots.into_iter().enumerate().map(shot).collect(), ..Block::new(Kind::Shots, "Screenshots") });
+        }
         if let Some(p) = p {
-            if !p.screenshots.is_empty() {
-                let shot = |u: &String| Tile { pic: Pic { url: Some(u.clone()), ..Default::default() }, ..Default::default() };
-                out.push(Block { tiles: p.screenshots.iter().map(shot).collect(), ..Block::new(Kind::Shots, "Screenshots") });
-            }
-            let text = if p.description.is_empty() { &p.short_description } else { &p.description };
+            let text = &tidy(if p.description.is_empty() { &p.short_description } else { &p.description });
+            let short = opening(text);
             if !text.is_empty() {
-                out.push(heading("Description"));
-                out.push(Block::new(Kind::Copy, cut(text, 3500)));
+                let more = Btn::new(if d.more { "Show less" } else { "Show more" }, "more-text").flat();
+                out.push(heading("Description").with(if short.len() < text.len() { vec![more] } else { vec![] }));
+                out.push(Block::new(Kind::Copy, if d.more { cut(text, 6000) } else { short }));
             }
         }
+        self.facts(&mut out, a.as_ref());
         if !d.reviews.is_empty() {
             out.push(heading("Ratings and reviews"));
             for r in d.reviews.iter().take(8) {
-                out.push(text(format!("{} out of 5   \u{b7}   {}   \u{b7}   {}", r.rating, r.title, r.date)));
-                out.push(muted(cut(&r.text, 600)));
+                out.push(Block {
+                    sub: cut(&r.text, 600),
+                    status: r.date.clone(),
+                    progress: Some(r.rating.min(5) as f32),
+                    ..Block::new(Kind::Review, &r.title)
+                });
             }
+        }
+        out
+    }
+
+    /// The numbers people look for first, side by side.
+    fn numbers(&self, a: Option<&App>) -> Vec<Tile> {
+        let Some(d) = &self.detail else { return vec![] };
+        let p = d.product.as_deref();
+        let mut out = vec![];
+        let mut add = |title: String, sub: String| {
+            if !title.is_empty() {
+                out.push(Tile { title, sub, ..Default::default() })
+            }
+        };
+        if let Some(p) = p {
+            add(stars(p.rating), format!("{} ratings", thousands(p.rating_count)));
+            add(p.category.clone(), "Category".into());
+        }
+        let det = if let Load::Done(x) = &d.details { Some(x) } else { None };
+        let n = a.and_then(|a| a.latest.as_ref()).map(|l| l.size).filter(|n| *n > 0).or(det.map(|x| x.size)).unwrap_or(0);
+        add(if n > 0 { size(n) } else { String::new() }, "Download".into());
+        add(a.map(|a| if a.latest.is_some() { a.latest_str() } else { a.current_str() }).unwrap_or_default(), "Version".into());
+        add(det.and_then(|x| x.updated).map(date).unwrap_or_default(), "Updated".into());
+        if let Some(t) = out.first_mut().filter(|_| p.is_some_and(|p| !stars(p.rating).is_empty())) {
+            t.badge = "star".into();
         }
         out
     }
@@ -504,9 +599,6 @@ impl Main {
         };
         out.push(heading("What's new"));
         let mut l = vec![];
-        if let Some(t) = det.updated {
-            l.push(format!("Last updated by the publisher: {}", date(t)));
-        }
         if let Some(a) = a.filter(|a| a.update_available()) {
             let n = a.latest.as_ref().map_or(0, |l| l.size);
             l.push(format!("New version {} (you have {}) - {} download", a.latest_str(), a.current_str(), size(n)));
@@ -524,24 +616,32 @@ impl Main {
         let links: Vec<Btn> =
             links.iter().filter(|(_, u)| web(u)).map(|(t, u)| Btn::new(*t, format!("url {u}")).flat().tip(u.as_str())).collect();
         out.push(heading("Details").with(links));
-        let mut r: Vec<(String, String)> = vec![];
+        let mut r: Vec<Tile> = vec![];
         let mut add = |k: &str, v: String| {
             if !v.is_empty() {
-                r.push((k.into(), v))
+                r.push(Tile { title: v, sub: k.into(), ..Default::default() })
             }
         };
-        add("Age rating", det.age.clone());
+        add("Age rating", sentence(&det.age));
         add("Approximate size", if det.size > 0 { size(det.size) } else { String::new() });
         add("Released", det.released.map(date).unwrap_or_default());
-        let desk = "Desktop installer (Store recipe, SHA-256 and signature checked)";
-        add("Installs as", if d.desk.is_some() { desk } else { "Store package (Microsoft signed, hash checked)" }.into());
-        add("Permissions", d.perms.iter().map(|p| p.short.as_str()).collect::<Vec<_>>().join(", "));
-        det.requirements.iter().take(8).for_each(|(l, n, v)| add(&format!("{l}: {n}"), v.clone()));
-        if let Some(a) = a {
-            add("Package family", a.family.clone());
-            add("Installed at", a.installed.as_ref().map(|i| i.location.clone()).unwrap_or_default());
+        let desk = "Desktop installer, SHA-256 and signature checked";
+        add("Installs as", if d.desk.is_some() { desk } else { "Store package, signed by Microsoft" }.into());
+        for (name, value) in needs(&det.requirements).into_iter().take(9) {
+            add(&name, value);
         }
-        out.push(Block::new(Kind::Copy, r.iter().map(|(k, v)| format!("{k}:   {v}")).collect::<Vec<_>>().join("\n")));
+        out.push(Block { tiles: r, ..Block::new(Kind::Facts, "") });
+        let mut l = vec![];
+        if !d.perms.is_empty() {
+            l.push(format!("Permissions:   {}", d.perms.iter().map(|p| p.short.as_str()).collect::<Vec<_>>().join(", ")));
+        }
+        if let Some(a) = a {
+            l.push(format!("Package family:   {}", a.family));
+            l.extend(a.installed.as_ref().map(|i| format!("Installed at:   {}", i.location)));
+        }
+        if !l.is_empty() {
+            out.push(Block::new(Kind::Copy, l.join("\n")));
+        }
     }
 
     // ------------------------------------------------------------------------------------------------- updates and library
@@ -1142,6 +1242,63 @@ mod tests {
         }
     }
 
+    /// An app's page with everything on it, without asking Microsoft.
+    fn on_app_page(m: &mut Main) {
+        let a = m.engine.app("A_8wekyb3d8bbwe").unwrap();
+        let mut p = (*a.product.clone().unwrap()).clone();
+        p.screenshots = ["a", "b", "c"].map(|n| format!("https://i/{n}")).to_vec();
+        p.shot_sizes = vec![(1920, 1080), (1080, 1920)];
+        p.hero_url = Some("https://i/art".into());
+        (p.rating, p.rating_count, p.category) = (Some(4.5), 12_345, "Music".into());
+        p.description = "words ".repeat(300);
+        m.detail = Some(crate::app::Detail {
+            id: p.product_id.clone(),
+            product: Some(p.into()),
+            app: Some(a),
+            desk: None,
+            details: Load::Done(crate::browse::Details { age: "PEGI 3".into(), ..Default::default() }),
+            reviews: vec![crate::browse::Review { rating: 4, title: "Good".into(), ..Default::default() }],
+            perms: vec![],
+            more: false,
+        });
+        m.go(Page::App);
+    }
+
+    #[test]
+    fn app_page_shows_pictures_in_their_own_shape() {
+        let (mut m, _rx, _) = main_with(vec![app("A", "1.0.0.0", "2.0.0.0")]);
+        on_app_page(&mut m);
+        let b = m.blocks();
+        let of = |k: Kind| b.iter().find(|b| b.kind == k).unwrap();
+        assert_eq!(of(Kind::App).tiles[0].pic.url.as_deref(), Some("https://i/art"));
+        assert_eq!(of(Kind::Shots).tiles.iter().map(|t| t.wide).collect::<Vec<_>>(), [533.0, 169.0, 533.0]);
+        let n = &of(Kind::Stats).tiles;
+        assert_eq!((n[0].title.as_str(), n[0].sub.as_str(), n[0].badge.as_str()), ("4.5", "12,345 ratings", "star"));
+        assert_eq!((of(Kind::Review).progress, of(Kind::Facts).tiles[0].title.as_str()), (Some(4.0), "PEGI 3"));
+        let long = |m: &Main| m.blocks().iter().filter(|b| b.kind == Kind::Copy).map(|b| b.text.len()).max().unwrap();
+        assert!(long(&m) < 710);
+        m.act("more-text", (0.0, 0.0));
+        assert!(long(&m) > 1700);
+    }
+
+    #[test]
+    fn the_viewer_stays_within_the_pictures() {
+        let (mut m, _rx, _) = main_with(vec![app("A", "1.0.0.0", "2.0.0.0")]);
+        m.act("shot 0", (0.0, 0.0));
+        assert_eq!(m.viewer, None, "no app open");
+        on_app_page(&mut m);
+        for (act, at) in [
+            ("shot 9", None), ("shot x", None), ("shot-next", None), ("shot-prev", None), ("shot 1", Some(1)), ("shot-next", Some(2)),
+            ("shot-next", Some(2)), ("shot-prev", Some(1)), ("shot-prev", Some(0)), ("shot-prev", Some(0)), ("shot-close", None),
+        ] {
+            m.act(act, (0.0, 0.0));
+            assert_eq!(m.viewer, at, "{act}");
+        }
+        m.act("shot 1", (0.0, 0.0));
+        m.act("page home", (0.0, 0.0));
+        assert_eq!(m.viewer, None, "gone with the page");
+    }
+
     /// Every button on every page must do something `act` knows.
     #[test]
     fn no_dead_buttons() {
@@ -1149,8 +1306,8 @@ mod tests {
         m.extras_open = true;
         let source = include_str!("app.rs");
         let mut acts = std::collections::BTreeSet::new();
-        for p in ["home", "updates", "library", "downloads", "health", "settings"] {
-            m.act(&format!("page {p}"), (0.0, 0.0));
+        for p in ["home", "updates", "library", "downloads", "health", "settings", "app"] {
+            if p == "app" { on_app_page(&mut m) } else { m.act(&format!("page {p}"), (0.0, 0.0)) }
             for b in m.blocks() {
                 acts.insert(b.act.clone());
                 acts.extend(b.buttons.iter().map(|x| x.act.clone()));
@@ -1207,6 +1364,30 @@ mod tests {
     }
 
     #[test]
+    fn long_descriptions_open_short() {
+        assert_eq!(tidy("a \r\n\r\n\r\n\r\nb\r\n"), "a\n\nb");
+        assert_eq!(opening("short"), "short");
+        let long = "word ".repeat(400);
+        let o = opening(&long);
+        assert!(o.ends_with("word...") && o.len() <= 703);
+        let lines = "a line of text.\n".repeat(40);
+        assert_eq!(opening(&lines).lines().count(), 8);
+        assert!(opening(&lines).ends_with("text..."));
+        let odd = "\u{1f600}".repeat(900);
+        assert!(opening(&odd).chars().count() == 703, "no spaces, and never cut inside a character");
+    }
+
+    #[test]
+    fn facts_read_well() {
+        assert_eq!((thousands(7), thousands(1234), thousands(136_622), thousands(1_000_000)), ("7".into(), "1,234".into(), "136,622".into(), "1,000,000".into()));
+        assert_eq!((sentence("PARENTAL GUIDANCE").as_str(), sentence("PEGI 3").as_str(), sentence("For all").as_str()), ("Parental guidance", "PEGI 3", "For all"));
+        let r = |l: &str, n: &str, v: &str| (l.to_string(), n.to_string(), v.to_string());
+        let all = [r("Minimum", "OS", "Windows 10"), r("Minimum", "Mouse", "Not specified"), r("Minimum", "Memory", "4 GB"), r("Recommended", "OS", "Windows 10"), r("Recommended", "Memory", "8 GB")];
+        let want = [("OS", "Windows 10"), ("Memory", "4 GB"), ("Memory (recommended)", "8 GB")];
+        assert_eq!(needs(&all), want.map(|(a, b)| (a.to_string(), b.to_string())));
+    }
+
+    #[test]
     fn package_names_become_readable() {
         let (m, _rx, _) = main_with(vec![app("A", "1.0.0.0", "1.0.0.0")]);
         assert_eq!(m.app_name("5319275A.WhatsAppDesktop_cv1g1gvanyjgm"), "Whats App Desktop");
@@ -1227,7 +1408,7 @@ mod tests {
             desk: None,
             details: Load::Done(det),
             reviews: vec![],
-            perms: vec![],
+            perms: vec![], more: false,
         });
         m.page = Page::App;
         let acts: Vec<String> = m.blocks().iter().flat_map(|b| b.buttons.iter().map(|x| x.act.clone())).collect();

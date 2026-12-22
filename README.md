@@ -62,7 +62,7 @@ differ.</sub>
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/dark-updates.png" alt="Updates"><br><b>Every update in one place.</b> Store apps, the Windows runtimes they need, and your other programs - "Update all" really means all.</td>
-<td width="50%"><img src="docs/screenshots/dark-app-9NCBCSZSJRSB.png" alt="App page"><br><b>The whole Store.</b> Charts, categories, search, reviews, screenshots - and a plain list of what each app is allowed to access.</td>
+<td width="50%"><img src="docs/screenshots/dark-app-9NCBCSZSJRSB.png" alt="App page"><br><b>The whole Store.</b> Charts, categories, search, reviews, screenshots you can click and zoom - and a plain list of what each app is allowed to access.</td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/dark-health.png" alt="Health"><br><b>Spots a jam and clears it.</b> Checks the installer every few minutes, can stop the Store fighting it, cleans up leftovers.</td>

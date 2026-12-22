@@ -78,7 +78,13 @@ pub struct Tile {
     pub badge: String,
     pub tone: Tone,
     pub pic: Pic,
+    /// a screenshot's width at SHOT_H high
+    pub wide: f32,
 }
+
+/// How big pictures are drawn on an app's page.
+pub const SHOT_H: f32 = 300.0;
+pub const ART: (f32, f32) = (533.0, 300.0);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
@@ -95,8 +101,13 @@ pub enum Kind {
     Grid,
     Row,
     Toggle,
-    /// top of an app's page
+    /// top of an app's page; its one tile is the artwork
     App,
+    /// numbers side by side: tile title = value, sub = what it is
+    Stats,
+    /// the same, as a table
+    Facts,
+    Review,
     Shots,
     Field,
     /// the Slint badge its licence asks for
