@@ -14,3 +14,4 @@ PLAN*
 RELEASE_NOTES_v*.md
 *AUDIT*.md
 launch-posts.md
+.claude/

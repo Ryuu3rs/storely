@@ -15,7 +15,7 @@
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-green"></a>
 </p>
 
-<p align="center"><img src="docs/demo.gif" alt="Storely in action: updates, search, an app page with its permissions, the health page" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Storely in action: home, updates, an app page, the health page" width="900"></p>
 
 Downloads stuck on **Pending**? Updates that never finish? One frozen app blocking all the others? That's Windows'
 app installer jamming - and it reloads the stuck job every time you restart, so rebooting doesn't fix it.
@@ -40,11 +40,26 @@ date - Store apps and your other programs - from one page.
 | Paid apps and Game Pass                                     | ❌ Needs a licence only the Store can get           | ✅                                     |
 | Free and open source, no account, no tracking               | ✅                                                  | -                                      |
 
+### Speed and size
+
+|                                       | **Storely 2.0** | Microsoft Store |
+| ------------------------------------- | --------------- | --------------- |
+| Window on screen after you open it    | **0.15 s**      | 0.9 s           |
+| Opening an app's page the first time  | **1.3 s**       | 1.5 s           |
+| Memory on the home page               | **36 MB**       | 152 MB          |
+| Size on disk                          | **30 MB**       | 124 MB          |
+
+<sub>Middle result of repeated runs on one Windows 11 PC (Ryzen 7 5800X, December 2026): 17 launches, 9 app pages and 5
+memory readings each, both apps opened before. The Store was version 22610.1401, an Insider build. Your times will
+differ.</sub>
+
+<p align="center"><img src="docs/screenshots/vs-microsoft-store.png" alt="The same app's page in Storely and in the Microsoft Store" width="900"></p>
+
 ## A closer look
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/light-updates.png" alt="Updates"><br><b>Every update in one place.</b> Store apps, the Windows runtimes they need, and your other programs - "Update all" really means all.</td>
+<td width="50%"><img src="docs/screenshots/dark-updates.png" alt="Updates"><br><b>Every update in one place.</b> Store apps, the Windows runtimes they need, and your other programs - "Update all" really means all.</td>
 <td width="50%"><img src="docs/screenshots/dark-app-9NCBCSZSJRSB.png" alt="App page"><br><b>The whole Store.</b> Charts, categories, search, reviews, screenshots - and a plain list of what each app is allowed to access.</td>
 </tr>
 <tr>

@@ -12,7 +12,7 @@ Measured on the same PC, 1.3.1 against 2.0.0:
 - The window opens in about 0.1 seconds instead of 1.8.
 - Listing your installed apps takes 0.2 seconds instead of 4.4, and an update check 3 seconds instead of 7.5.
 - About 40 MB of memory instead of 184.
-- 25 MB on disk instead of 140, and an 8 MB download instead of 38.
+- 30 MB on disk instead of 140, and an 8 MB download instead of 38.
 
 ### New
 

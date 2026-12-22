@@ -378,7 +378,7 @@
         <div class="demo">
           <img
             src="demo.gif"
-            alt="Storely: updates for Store apps and other programs, search, an app page showing its permissions, and the health page"
+            alt="Storely: the home page, updates for Store apps and other programs, an app page, and the health page"
             width="960"
             height="600"
           />
@@ -503,6 +503,57 @@
             </tbody>
           </table>
         </div>
+
+        <h2 style="margin-top: 56px">Lighter, too</h2>
+        <p class="sub">
+          Storely 2.0 is a small native program. Here it is next to the Store on
+          the same PC.
+        </p>
+        <div class="compare">
+          <table style="min-width: 0">
+            <thead>
+              <tr>
+                <th></th>
+                <th class="us">Storely 2.0</th>
+                <th>Microsoft Store</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Window on screen after you open it</td>
+                <td class="us"><b>0.15 s</b></td>
+                <td>0.9 s</td>
+              </tr>
+              <tr>
+                <td>Opening an app's page the first time</td>
+                <td class="us"><b>1.3 s</b></td>
+                <td>1.5 s</td>
+              </tr>
+              <tr>
+                <td>Memory on the home page</td>
+                <td class="us"><b>36 MB</b></td>
+                <td>152 MB</td>
+              </tr>
+              <tr>
+                <td>Size on disk</td>
+                <td class="us"><b>30 MB</b></td>
+                <td>124 MB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small" style="text-align: center">
+          Middle result of repeated runs on one Windows 11 PC (Ryzen 7 5800X,
+          December 2026), both apps opened before. The Store was an Insider
+          build, 22610.1401. Your times will differ.
+        </p>
+        <div class="demo">
+          <img
+            src="screenshots/vs-microsoft-store.png"
+            alt="The same app's page in Storely, on the left, and in the Microsoft Store, on the right"
+            loading="lazy"
+          />
+        </div>
       </section>
 
       <section id="features">
@@ -514,7 +565,7 @@
         <div class="features">
           <div class="feature card">
             <img
-              src="screenshots/light-updates.png"
+              src="screenshots/dark-updates.png"
               alt="Updates page"
               loading="lazy"
             />
@@ -668,6 +719,17 @@
           <a href="https://github.com/Ryuu3rs/storely/issues"
             >Report a problem</a
           >
+        </p>
+        <p>
+          <a href="https://slint.dev"
+            ><picture
+              ><source
+                media="(prefers-color-scheme: dark)"
+                srcset="made-with-slint-dark.svg" /><img
+                src="made-with-slint-light.svg"
+                alt="Made with Slint"
+                height="48" /></picture
+          ></a>
         </p>
         <p>
           Storely is an independent project, not affiliated with or endorsed by
