@@ -15,7 +15,7 @@
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-green"></a>
 </p>
 
-<p align="center"><img src="docs/demo.gif" alt="Storely in action: home, updates, an app page, the health page" width="900"></p>
+<p align="center"><img src="docs/demo.gif" alt="Storely in action: home, updates, an app page, a screenshot opened large, the health page" width="900"></p>
 
 Downloads stuck on **Pending**? Updates that never finish? One frozen app blocking all the others? That's Windows'
 app installer jamming - and it reloads the stuck job every time you restart, so rebooting doesn't fix it.
