@@ -44,15 +44,15 @@ date - Store apps and your other programs - from one page.
 
 Lower is better in every row. Storely's window is there about 6 times sooner, with a quarter of the memory.
 
-|                                       | **Storely 2.0** | Microsoft Store |
+|                                       | **Storely**     | Microsoft Store |
 | ------------------------------------- | --------------- | --------------- |
 | Time until the window is on screen    | **150 ms**      | 900 ms          |
 | Opening an app's page the first time  | **1,300 ms**    | 1,500 ms        |
 | Memory on the home page               | **36 MB**       | 152 MB          |
-| Size on disk                          | **30 MB**       | 124 MB          |
+| Size on disk                          | **32 MB**       | 124 MB          |
 
 <sub>Middle result of repeated runs on one Windows 11 PC (Ryzen 7 5800X, December 2026): 17 launches, 9 app pages and 5
-memory readings each, both apps opened before. The Store was version 22610.1401, an Insider build. Your times will
+memory readings each with Storely 2.0, both apps opened before. Size on disk is Storely 2.1.0. The Store was version 22610.1401, an Insider build. Your times will
 differ.</sub>
 
 <p align="center"><img src="docs/screenshots/vs-microsoft-store.png" alt="The same app's page in Storely and in the Microsoft Store" width="900"></p>
