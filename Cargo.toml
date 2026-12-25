@@ -39,7 +39,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "ico", "bmp", "gif"] }
 slint = { version = "=1.16.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"] }
 tray-icon = { version = "0.24", default-features = false }
-rfd = { version = "0.15", default-features = false }
+rfd = { version = "0.17", default-features = false }
 windows = { version = "0.61", features = [
   "ApplicationModel", "Data_Xml_Dom", "Foundation", "Foundation_Collections",
   "Management_Deployment", "Networking_Connectivity", "Storage", "System", "UI_Notifications",
