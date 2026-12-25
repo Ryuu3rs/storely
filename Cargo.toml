@@ -21,7 +21,7 @@ path = "src/cli.rs"
 
 [dependencies]
 windows-core = "0.61"
-windows-future = "0.2"
+windows-future = "0.3"
 windows-collections = "0.2"
 windows-registry = "0.101"
 getrandom = "0.4"
